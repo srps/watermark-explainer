@@ -56,16 +56,7 @@ const M64 = BigInt(2) ** BigInt(64);
 const M63 = BigInt(2) ** BigInt(63);
 
 /** Wrap an arbitrary BigInt into the signed int64 range [-2^63, 2^63). */
-function i64(x: bigint): bigint {
-  let y = x % M64;
-  if (y < BigInt(0)) y += M64;
-  return y >= M63 ? y - M64 : y;
-}
-
-/** Signed right shift on an int64 value (BigInt >> preserves the sign). */
-function shr(x: bigint, n: number): bigint {
-  return x >> BigInt(n);
-}
+const i64 = (x: bigint): bigint => BigInt.asIntN(64, x);
 
 // ---------------------------------------------------------------------------
 // Hashing (hashing_function.py + the IV logic of logits_processing.py)
@@ -74,6 +65,16 @@ function shr(x: bigint, n: number): bigint {
 /** LCG parameters from the reference (adapted newlib/musl). */
 const LCG_MULTIPLIER = BigInt("6364136223846793005");
 const LCG_INCREMENT = BigInt(1);
+const MULTIPLIER_LOW = Number(BigInt.asIntN(32, LCG_MULTIPLIER));
+const MULTIPLIER_HIGH = Number(BigInt.asIntN(32, LCG_MULTIPLIER >> BigInt(32)));
+
+/** The upper 32 bits of the 64-bit product of two unsigned 32-bit values. */
+function highProduct(a: number, b: number): number {
+  const aLow = a & 0xffff, aHigh = a >>> 16, bLow = b & 0xffff, bHigh = b >>> 16;
+  const middle = aHigh * bLow + ((aLow * bLow) >>> 16);
+  const carry = aLow * bHigh + (middle & 0xffff);
+  return (aHigh * bHigh + Math.floor(middle / 0x10000) + Math.floor(carry / 0x10000)) | 0;
+}
 
 /**
  * accumulate_hash: h = ((h + data_i) * multiplier + increment), wrapped to
@@ -286,20 +287,32 @@ export function ngramKey(config: SynthIdConfig, contextIds: number[], tokenId: n
  * int64 semantics. Returns one bit per layer.
  */
 export function gValues(config: SynthIdConfig, contextIds: number[], tokenId: number): number[] {
-  const km = keyMaterial(config);
+  const { layerKeys } = keyMaterial(config);
   const base = ngramKey(config, contextIds, tokenId);
   const out = new Array<number>(config.depth);
   for (let k = 0; k < config.depth; k++) {
-    let h = accumulateHash(base, [km.layerKeys[k]]);
+    // These rounds take most of the time a step needs, and BigInt makes them
+    // several times slower. So h is held here as two 32-bit halves.
+    const start = accumulateHash(base, [layerKeys[k]]);
+    let low = Number(BigInt.asIntN(32, start));
+    let high = Number(BigInt.asIntN(32, start >> BigInt(32)));
     for (let r = 0; r < 12; r++) {
-      h = shr(accumulateHash(h, [1]), 5);
+      // h = (h + 1) * LCG_MULTIPLIER + LCG_INCREMENT
+      low = (low + 1) | 0;
+      if (low === 0) high = (high + 1) | 0;
+      high = (Math.imul(high, MULTIPLIER_LOW) + Math.imul(low, MULTIPLIER_HIGH) + highProduct(low, MULTIPLIER_LOW)) | 0;
+      low = (Math.imul(low, MULTIPLIER_LOW) + 1) | 0;
+      if (low === 0) high = (high + 1) | 0;
+      // h >>= 5, keeping the sign
+      low = (low >>> 5) | (high << 27);
+      high >>= 5;
     }
     // The reference computes (h >> 30) % 2 with torch.remainder (floor-style,
     // always non-negative). For any integer, floor-remainder 2 equals its
     // least-significant bit, and the LSB of an arithmetic h >> 30 is bit 30
     // of h regardless of sign — so g is exactly bit 30 of h. (BigInt % would
     // be wrong here: it keeps the dividend's sign, unlike torch.remainder.)
-    out[k] = (shr(h, 30) & BigInt(1)) === BigInt(1) ? 1 : 0;
+    out[k] = (low >>> 30) & 1;
   }
   return out;
 }
@@ -378,9 +391,16 @@ export function gumbel(u: number): number {
   return -Math.log(-Math.log(clamped));
 }
 
-/** Gumbel-max sampling from a probability vector — a valid categorical
- * sampler: argmax_j (ln p_j + G_j) is distributed as p. */
-export function sampleIndex(probs: number[], rng: () => number): number {
+/** One uniform draw per possible candidate. Impossible candidates consume no
+ * randomness; their slot is never read. */
+export function drawUniforms(probs: number[], rng: () => number): number[] {
+  return probs.map((p) => (p > 0 ? rng() : 0));
+}
+
+/** Gumbel-max with explicit draws: argmax_j (ln p_j + G_j) is distributed as
+ * p. Passing the same draws with two distributions shows what one random
+ * outcome would have chosen under each. */
+export function pickWithDraws(probs: number[], uniforms: number[]): number {
   let best = -1;
   let bestScore = -Infinity;
   for (let i = 0; i < probs.length; i++) {
@@ -389,8 +409,7 @@ export function sampleIndex(probs: number[], rng: () => number): number {
     // numerical floor here would give impossible tokens a tiny chance of
     // winning an extreme Gumbel draw, so keep zero mass at -Infinity.
     if (!(probs[i] > 0)) continue;
-    const logit = Math.log(probs[i]);
-    const score = logit + gumbel(rng());
+    const score = Math.log(probs[i]) + gumbel(uniforms[i]);
     if (score > bestScore) {
       bestScore = score;
       best = i;
@@ -398,6 +417,11 @@ export function sampleIndex(probs: number[], rng: () => number): number {
   }
   if (best < 0) throw new Error("cannot sample a distribution with no positive mass");
   return best;
+}
+
+/** Gumbel-max sampling from a probability vector. */
+export function sampleIndex(probs: number[], rng: () => number): number {
+  return pickWithDraws(probs, drawUniforms(probs, rng));
 }
 
 // ---------------------------------------------------------------------------
@@ -585,6 +609,23 @@ export function analyzeTokens(
     layerMeans: layerSums.map((s) => (n === 0 ? 0 : s / n)),
     varianceCorrection: correction
   };
+}
+
+/** The z-score after each position: how the evidence built up over the text.
+ * The last entry equals `analysis.z`. */
+export function evidenceCurve(analysis: TokenAnalysis): number[] {
+  const weights = layerWeights(analysis.layerMeans.length);
+  const mean = 0.5 * weights.reduce((s, w) => s + w, 0);
+  const variance = 0.25 * weights.reduce((s, w) => s + w * w, 0) * analysis.varianceCorrection;
+  let n = 0;
+  let score = 0;
+  return analysis.steps.map((step) => {
+    if (step.scored) {
+      n++;
+      score += step.weightedGSum;
+    }
+    return n === 0 ? 0 : (score - mean * n) / Math.sqrt(variance * n);
+  });
 }
 
 /** Map the weighted keyed-coin test to an explicitly sized verdict. */

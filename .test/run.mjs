@@ -1,22 +1,26 @@
-// Runs the accuracy harness and — when the cross-validation vectors exist —
-// the bit-exact comparison against DeepMind's reference implementation.
-// Node runs the TypeScript in shared/ directly (native type stripping), so
-// there is no bundling step.
-// Usage: npm test  (or: node .test/run.mjs)
-import { execSync } from "node:child_process";
-import { existsSync } from "node:fs";
-import { join } from "node:path";
+// Runs every check in parallel and prints each one's output whole.
+// Node runs the TypeScript directly (native type stripping), so there is no
+// bundling step.
+// Usage: npm test
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
 
-const here = new URL(".", import.meta.url).pathname.replace(/^\//, "");
+const CHECKS = [
+  ["cross-validation vs google-deepmind/synthid-text", "xval_check.mjs"],
+  ["accuracy harness", "harness.mjs"],
+  ["recorded runs of the shipped model", "recorded.mjs"],
+  ["live writing on the server", "server.mjs"]
+];
 
-// Bit-exact cross-validation against the DeepMind reference, if the vectors
-// were generated (bash .test/run_xval.sh — needs the Python torch env).
-if (existsSync(join(here, "xval-vectors.json"))) {
-  console.log("--- cross-validation vs google-deepmind/synthid-text ---");
-  execSync(`node "${join(here, "xval_check.mjs")}"`, { stdio: "inherit" });
-} else {
-  console.log("(no .test/xval-vectors.json — skipping reference cross-validation; run bash .test/run_xval.sh to generate)");
-}
+const results = await Promise.all(CHECKS.map(([title, file]) => new Promise((resolve) => {
+  const child = spawn(process.execPath, [fileURLToPath(new URL(file, import.meta.url))]);
+  let output = "";
+  child.stdout.on("data", (chunk) => (output += chunk));
+  child.stderr.on("data", (chunk) => (output += chunk));
+  child.on("close", (code) => {
+    console.log(`\n--- ${title} ---\n${output}`);
+    resolve(code === 0);
+  });
+})));
 
-console.log("\n--- accuracy harness ---");
-execSync(`node "${join(here, "harness.mjs")}"`, { stdio: "inherit" });
+process.exit(results.every(Boolean) ? 0 : 1);

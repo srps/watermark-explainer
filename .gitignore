@@ -4,3 +4,5 @@ dist/
 .impeccable/
 *.local
 anthropic-watermark.txt
+/model/
+public/model/

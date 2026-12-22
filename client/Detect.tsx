@@ -1,411 +1,262 @@
-// Detect — a playground for the detector. Generate (or paste) text, hold the
-// key, and watch a weighted keyed-coin score decide whether the watermark
-// is present. Presets demonstrate the behaviours the explainer describes:
-// confidence grows with length, wrong keys fail, light edits weaken but
-// rarely kill the signal, full rewrites remove it.
-//
-// Accuracy note: the published detector needs only token IDs, the key and
-// masks—never generation logits. This miniature follows that pipeline and
-// uses decreasing per-layer weights with a one-sided normal approximation;
-// the p-value displayed is the same value used for the verdict.
-import { useEffect, useMemo, useState } from "preact/hooks";
-import { makeRng } from "../shared/synthid";
-import { detectText, detectTokenIds, generateTrace, type DetectionResult } from "../shared/watermark";
-import { SCENARIOS } from "../shared/scenarios";
+// The detector as a bench: take a text, damage it, and watch the score. It
+// loads the model's tokenizer only. The model itself is needed just for the
+// optional rewrite.
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { evidenceCurve, makeRng } from "../shared/synthid";
+import { replay, type RecordedTake } from "../shared/take";
+import { detectTokenIds, type DetectionResult } from "../shared/watermark";
+import { MAX_PROMPT_CHARACTERS } from "../shared/writer";
+import { EvidenceChart, EvidenceLegend } from "./EvidenceChart";
+import { isModelCached } from "./model/engine";
+import { REFUSALS, ServerRefused, writeTake } from "./model/live";
+import { loadTokenizer } from "./model/loadTokenizer";
+import type { ModelTokenizer, Piece } from "../shared/tokenizer";
+import { formatPValue, RUN_COLORS, tokenLabel, VerdictBadge } from "./readings";
 import { Button, Card, KeyInput, SectionTitle } from "./ui";
 import { readParam, writeParams } from "./urlState";
 
-const KEY = "***";
-const prose = SCENARIOS.find((s) => s.id === "prose")!;
+const EXAMPLE = "/recorded/story.json";
+const DEFAULT_KEY = "demo-key-001";
+/** Keeps rescoring fast enough to follow typing. */
+const MAX_CHARACTERS = 8000;
+const REWRITE = "Retell this in simple words for a child:\n\n";
+const MAX_REWRITE_CHARACTERS = MAX_PROMPT_CHARACTERS - REWRITE.length;
 
-function generate(watermark: boolean, seed: number) {
-  return generateTrace(prose.specs, { watermark, key: KEY, rng: makeRng(seed) });
+interface Examples { marked: string; plain: string }
+interface Damage { swapped: number; kept: number }
+const INTACT: Damage = { swapped: 0, kept: 100 };
+
+/** Swap a share of the words for others from the same text, then keep only
+ * the opening. Raising the share swaps more words and never undoes one. */
+function damage(text: string, { swapped, kept }: Damage): string {
+  const parts = text.split(/(\s+)/);
+  const words = parts.flatMap((part, i) => (/\S/.test(part) ? [i] : []));
+  const rng = makeRng(1);
+  const order = words.map((i) => ({ i, rank: rng(), from: words[Math.floor(rng() * words.length)] })).sort((a, b) => a.rank - b.rank);
+  const result = [...parts];
+  for (const { i, from } of order.slice(0, Math.round((swapped / 100) * words.length))) result[i] = parts[from];
+  const last = words[Math.max(0, Math.ceil((kept / 100) * words.length) - 1)] ?? 0;
+  return result.slice(0, last + 1).join("");
 }
-
-const BASE = generate(true, 11);
-const PLAIN = generate(false, 11);
-const REWRITTEN = generate(false, 777);
-
-/**
- * Light edit: swap ~`rate` of the watermarkable words for a single-word
- * alternative from the same step's candidate set (single-word swaps keep
- * the token sequence aligned, like a careful human paraphrase). Returns
- * token IDs and surface forms together.
- */
-function lightEdit(rate: number, seed: number): { ids: number[]; surfaces: string[] } {
-  const rng = makeRng(seed);
-  const ids: number[] = [];
-  const surfaces: string[] = [];
-  for (const s of BASE.steps) {
-    if (s.watermarked && s.candidates.length > 1 && rng() < rate) {
-      const alts = s.candidates.filter((c, j) => j !== s.chosenIndex);
-      if (alts.length > 0) {
-        const pick = alts[Math.floor(rng() * alts.length)];
-        ids.push(pick.id);
-        surfaces.push(pick.text);
-        continue;
-      }
-    }
-    ids.push(s.chosenId);
-    surfaces.push(s.chosenToken);
-  }
-  return { ids, surfaces };
-}
-
-interface Preset {
-  id: string;
-  label: string;
-  note: string;
-  tokenIds: number[];
-  key: string;
-  render: string;
-  /** Surface form per token position, for the per-token chip view. */
-  surfaces: string[];
-}
-
-/** Presets grouped by what happens to the watermark signal. */
-const PRESET_GROUPS: { label: string; ids: string[] }[] = [
-  { label: "the signal survives", ids: ["wm", "edit"] },
-  { label: "no signal left", ids: ["human", "wrongkey", "rewrite"] },
-  { label: "the detector abstains", ids: ["short"] }
-];
-
-const EDITED_LIGHT = lightEdit(0.15, 99);
-
-const PRESETS: Preset[] = [
-  {
-    id: "wm",
-    label: "Watermarked text",
-    note: "Generated with the watermark on. The detector recomputes every ngram's g-values from the token IDs and the key, and the mean g sits well above the 0.5 chance level.",
-    tokenIds: BASE.tokenIds,
-    key: KEY,
-    render: BASE.text,
-    surfaces: BASE.steps.map((s) => s.chosenToken)
-  },
-  {
-    id: "human",
-    label: "Unwatermarked text",
-    note: "The same toy model with the watermark off. When we run the same detector over it, we expect that the tokens agree with the key at chance level (mean g ≈ 0.5).",
-    tokenIds: PLAIN.tokenIds,
-    key: KEY,
-    render: PLAIN.text,
-    surfaces: PLAIN.steps.map((s) => s.chosenToken)
-  },
-  {
-    id: "wrongkey",
-    label: "Watermarked, wrong key",
-    note: "Watermarked text, checked with the wrong key. The recomputed g-values have nothing to do with the ones used in generation, so the score falls back to chance.",
-    tokenIds: BASE.tokenIds,
-    key: "another-key-999",
-    render: BASE.text,
-    surfaces: BASE.steps.map((s) => s.chosenToken)
-  },
-  {
-    id: "edit",
-    label: "Lightly edited",
-    note: "About 15% of the tokens are swapped for alternatives from the same steps. One replacement changes its own scored ngram plus up to four later overlapping contexts, so the signal weakens. Heavier editing weakens it more.",
-    tokenIds: EDITED_LIGHT.ids,
-    key: KEY,
-    render: EDITED_LIGHT.surfaces.join(""),
-    surfaces: EDITED_LIGHT.surfaces
-  },
-  {
-    id: "rewrite",
-    label: "Fully rewritten",
-    note: "The same idea, written fresh without the watermark. Nearly every token changes, and the original key-consistent ngrams are gone.",
-    tokenIds: REWRITTEN.tokenIds,
-    key: KEY,
-    render: REWRITTEN.text,
-    surfaces: REWRITTEN.steps.map((s) => s.chosenToken)
-  },
-  {
-    id: "short",
-    label: "Too short to tell",
-    note: "Only the first 6 tokens of the watermarked text. Six tokens give two complete ngrams, below this demo's 12-ngram minimum, so the detector abstains. Production thresholds depend on the deployment and its target false-positive rate.",
-    tokenIds: BASE.tokenIds.slice(0, 6),
-    key: KEY,
-    render: BASE.steps.slice(0, 6).map((s) => s.chosenToken).join(""),
-    surfaces: BASE.steps.slice(0, 6).map((s) => s.chosenToken)
-  }
-];
 
 export function Detect() {
-  const [preset, setPreset] = useState(() => {
-    const fromUrl = readParam("preset");
-    return fromUrl && PRESETS.some((p) => p.id === fromUrl) ? fromUrl : PRESETS[0].id;
-  });
-  const [freeText, setFreeText] = useState("");
-  const [freeKey, setFreeKey] = useState(KEY);
-  const [freeResult, setFreeResult] = useState<(DetectionResult & { surfaces: string[] }) | null>(null);
-  const [pasteError, setPasteError] = useState("");
+  const [tokenizer, setTokenizer] = useState<ModelTokenizer | null>(null);
+  const [examples, setExamples] = useState<Examples | null>(null);
+  const [error, setError] = useState("");
+  const [original, setOriginal] = useState(() => readParam("text")?.slice(0, MAX_CHARACTERS) ?? "");
+  const [key, setKey] = useState(() => readParam("key") || DEFAULT_KEY);
+  const [edits, setEdits] = useState(INTACT);
 
-  // Bridge intake: /detect?text=…&key=… arrives from the generation demo.
-  // Runs once on mount; the result is deterministic, so refresh reproduces it.
   useEffect(() => {
-    const text = readParam("text");
-    if (!text) return;
-    const key = readParam("key") || KEY;
-    setFreeText(text);
-    setFreeKey(key);
-    setFreeResult(detectText(text, key));
+    Promise.all([loadTokenizer(), fetch(EXAMPLE).then((r) => r.json() as Promise<RecordedTake>)]).then(
+      ([loaded, recorded]) => {
+        const take = replay(recorded);
+        const text = (run: "marked" | "plain") => loaded.decode(take[run].map((s) => s.chosenId));
+        const found = { marked: text("marked"), plain: text("plain") };
+        setTokenizer(loaded);
+        setExamples(found);
+        setOriginal((current) => current || found.marked);
+      },
+      () => setError("The tokenizer could not be loaded. Check your connection and reload the page.")
+    );
   }, []);
 
-  const active = PRESETS.find((p) => p.id === preset) ?? PRESETS[0];
+  const text = useMemo(() => (edits.swapped === 0 && edits.kept === 100 ? original : damage(original, edits)), [original, edits]);
+  const pieces = useMemo(() => tokenizer?.encode(text) ?? [], [tokenizer, text]);
+  const result = useMemo(() => detectTokenIds(pieces.map((p) => p.id), key), [pieces, key]);
 
-  const presetResult: DetectionResult = useMemo(
-    () => detectTokenIds(active.tokenIds, active.key),
-    [active]
-  );
+  const use = (next: string) => {
+    setOriginal(next.slice(0, MAX_CHARACTERS));
+    setEdits(INTACT);
+    writeParams({ text: null, key: null });
+  };
 
   return (
     <div>
       <SectionTitle
-        kicker="detection"
         level={1}
+        sub="Give it a text and a key. It never sees the model, the prompt, or the odds. The detector runs in your browser."
         title="Run the detector"
-        sub="Give it text and a key. It tokenizes the text, rebuilds each ngram context, recomputes the 30 keyed g-values, applies the repetition mask, and scores the result against chance. It never touches the model or its logits."
       />
+      {error ? <p className="mb-4 text-sm text-amber-300" role="alert">{error}</p> : null}
 
-      <div className="mb-4 flex flex-wrap gap-x-6 gap-y-3">
-        {PRESET_GROUPS.map((group) => (
-          <div key={group.label}>
-            <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-neutral-400">{group.label}</p>
-            <div className="flex flex-wrap gap-2">
-              {group.ids.map((id) => {
-                const p = PRESETS.find((preset) => preset.id === id)!;
-                return (
-                  <Button
-                    aria-pressed={p.id === preset}
-                    className={p.id === preset ? "border-emerald-500/70 bg-emerald-500/12 text-emerald-200" : ""}
-                    key={p.id}
-                    onClick={() => {
-                      setPreset(p.id);
-                      writeParams({ preset: p.id, text: null, key: null });
-                    }}
-                    tone="choice"
-                  >
-                    {p.label}
-                  </Button>
-                );
-              })}
-            </div>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-2">
+        <Card className="p-4 sm:p-5">
+          <div className="mb-3 flex flex-wrap gap-2">
+            <Button disabled={!examples} onClick={() => { use(examples!.marked); setKey(DEFAULT_KEY); }}>Watermarked story</Button>
+            <Button disabled={!examples} onClick={() => { use(examples!.plain); setKey(DEFAULT_KEY); }}>Plain story</Button>
+            <Button onClick={() => use("")} tone="quiet">Clear</Button>
           </div>
-        ))}
+          <label className="mb-1 block text-xs font-medium text-neutral-300" htmlFor="detector-text">Text to check. Edit it, or paste your own.</label>
+          <textarea
+            className="h-72 w-full resize-y border border-neutral-700 bg-black p-3 text-base leading-7 text-neutral-200 outline-none focus:border-emerald-500"
+            id="detector-text"
+            maxLength={MAX_CHARACTERS}
+            onInput={(e) => use(e.currentTarget.value)}
+            spellcheck={false}
+            value={text}
+          />
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <KeyInput label="key to test" onChange={setKey} value={key} />
+            <Button onClick={() => setKey(key === DEFAULT_KEY ? "some-other-key" : DEFAULT_KEY)} tone="quiet">{key === DEFAULT_KEY ? "Try a wrong key" : "Back to the demo key"}</Button>
+          </div>
+
+          <h2 className="mt-6 text-base font-semibold text-neutral-100">Try to break it</h2>
+          <DamageSlider label="Words swapped" onChange={(swapped) => setEdits({ ...edits, swapped })} value={edits.swapped} />
+          <DamageSlider label="Text kept" onChange={(kept) => setEdits({ ...edits, kept })} value={edits.kept} />
+          <Rewrite onText={use} text={text} tokenizer={tokenizer} />
+        </Card>
+
+        <Card className="p-4 sm:p-5">
+          <Verdict result={result} />
+          <EvidenceChart
+            length={pieces.length}
+            series={[{ name: "this text", color: RUN_COLORS.marked, scores: evidenceCurve(result), tokens: pieces.map((p) => p.text) }]}
+          />
+          <EvidenceLegend />
+          <Layers result={result} />
+        </Card>
       </div>
 
-      <p className="reading-rail mb-4 border-l-2 border-emerald-500/50 pl-3 text-xs leading-5 text-neutral-400">{active.note}</p>
-
-      <Card className="mb-4 overflow-hidden">
-        <div className="border-b border-neutral-800 px-4 py-3">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
-            preset text · key: <span className="font-mono text-emerald-400">{active.key}</span>
-            {" · weighted keyed-coin z test"}
-          </p>
-        </div>
-        <div className="max-h-48 overflow-y-auto whitespace-pre-wrap px-4 py-3 font-mono text-sm leading-6 text-neutral-300">
-          {active.render}
-        </div>
-        <div className="border-t border-neutral-800 px-4 py-3">
-          <DetectionReport result={presetResult} surfaces={active.surfaces} />
-        </div>
-      </Card>
-
-      {/* Free paste area */}
-      <Card className="mb-4 p-4">
-        <p className="mb-2 text-sm font-semibold">Paste any text</p>
-        <p className="reading-rail mb-3 text-xs leading-5 text-neutral-400" id="detector-text-help">
-          The same detector runs on pasted text, re-tokenized with this site's tokenizer (whitespace runs, IDs derived from surface forms). Text from
-          this site's demos re-detects exactly; other text behaves like the unwatermarked preset.
+      <Card className="mt-4 p-4 sm:p-5">
+        <h2 className="text-base font-semibold text-neutral-100">What the detector sees</h2>
+        <p className="reading-rail mt-1 mb-4 text-xs leading-5 text-neutral-400">
+          The text cut into the model's tokens. For each one the detector takes the key and the four tokens before it, and flips the same 30 coins the
+          watermark used. Green tokens agree with the key, and brighter ones agree more. Struck-through tokens are not scored.
         </p>
-        <div className="mb-3 flex flex-wrap items-center gap-3">
-          <KeyInput
-            label="key"
-            onChange={(value) => {
-              setFreeKey(value);
-              setFreeResult(null);
-            }}
-            value={freeKey}
-          />
-          <Button
-            icon="check"
-            onClick={() => {
-              if (!freeText.trim()) {
-                setFreeResult(null);
-                setPasteError("Paste some text first — the detector needs text to score.");
-                return;
-              }
-              setPasteError("");
-              setFreeResult(detectText(freeText, freeKey));
-            }}
-            tone="primary"
-          >
-            Check text
-          </Button>
-        </div>
-        <label className="mb-1 block text-xs font-medium text-neutral-300" htmlFor="detector-text">Text to check</label>
-        <textarea
-          aria-describedby="detector-text-help"
-          aria-invalid={pasteError ? "true" : undefined}
-          className="h-28 w-full resize-y border border-neutral-800 bg-black p-3 text-sm leading-6 text-neutral-200 outline-none focus:border-emerald-500/60"
-          id="detector-text"
-          onInput={(e) => {
-            setFreeText((e.target as HTMLTextAreaElement).value);
-            setFreeResult(null);
-            setPasteError("");
-          }}
-          placeholder="Paste text here…"
-          spellcheck={false}
-          value={freeText}
-        />
-        {pasteError ? <p className="mt-2 text-xs text-amber-300" role="alert">{pasteError}</p> : null}
-        {freeResult ? (
-          <div aria-live="polite" className="mt-3 border-t border-neutral-800 pt-3" role="status">
-            <DetectionReport result={freeResult} surfaces={freeResult.surfaces} />
-          </div>
-        ) : null}
+        <TokenEvidence pieces={pieces} result={result} />
       </Card>
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Card className="p-4">
-          <p className="mb-1 text-sm font-semibold text-sky-300">Detection needs two things</p>
-          <p className="text-xs leading-5 text-neutral-400">
-            The key and the text. Published SynthID detection re-tokenizes the text, rebuilds the keyed g-values, applies the repetition and
-            end-of-sequence masks, and scores with mean, weighted-mean, frequentist, or trained-Bayesian statistics. It never touches the model or its
-            logits. This page uses decreasing layer weights and a one-sided normal approximation, so a production detector will calibrate its thresholds
-            differently.
+      <div className="mt-8 grid gap-x-10 gap-y-6 sm:grid-cols-2">
+        <div>
+          <h2 className="text-sm font-semibold text-neutral-100">What a hit doesn't prove</h2>
+          <p className="mt-1 text-sm leading-6 text-neutral-400">
+            A hit says that a model holding this key probably chose these words. It does not say who asked for them or who edited them. A miss never
+            proves that a person wrote the text.
           </p>
-        </Card>
-        <Card className="p-4">
-          <p className="mb-1 text-sm font-semibold text-amber-300">What a hit doesn't prove</p>
-          <p className="text-xs leading-5 text-neutral-400">
-            A watermark answers one question: did this model probably write this text? It says nothing about who drafted the rest or whether a human
-            edited it first. And a miss never proves human authorship: the text could come from another model, or from an unwatermarked run.
+        </div>
+        <div>
+          <h2 className="text-sm font-semibold text-neutral-100">How production detectors differ</h2>
+          <p className="mt-1 text-sm leading-6 text-neutral-400">
+            This page weighs the 30 rounds, adds them up, and compares the total with chance. Published SynthID detection can also use a trained
+            Bayesian score, and a provider sets its own thresholds.
           </p>
-        </Card>
+        </div>
       </div>
     </div>
   );
 }
 
-function scorePct(z: number): number {
-  return Math.max(0, Math.min(100, ((z + 2) / 8) * 100));
+function DamageSlider({ label, value, onChange }: { label: string; value: number; onChange: (value: number) => void }) {
+  return (
+    <label className="mt-3 flex min-h-8 items-center gap-3 text-sm text-neutral-300">
+      <span className="w-28 shrink-0">{label}</span>
+      <input className="min-w-0 flex-1 accent-emerald-400" max="100" min="0" onInput={(e) => onChange(Number(e.currentTarget.value))} step="5" type="range" value={value} />
+      <span className="w-11 text-right font-mono text-xs tabular-nums">{value}%</span>
+    </label>
+  );
 }
 
-function DetectionReport({ result, surfaces }: { result: DetectionResult; surfaces?: string[] }) {
-  // Chips are selectable rather than hover-only: touch has no hover, and a
-  // pinned selection also gives keyboard users a stable detail readout.
-  const [selectedChip, setSelectedChip] = useState<number | null>(null);
-  const verdictMeta: Record<DetectionResult["verdict"], { label: string; cls: string }> = {
-    strong: { label: "STRONG watermark signal", cls: "border-emerald-500/50 bg-emerald-500/10 text-emerald-300" },
-    likely: { label: "Watermark LIKELY present", cls: "border-emerald-500/40 bg-emerald-500/5 text-emerald-400" },
-    inconclusive: { label: "Inconclusive: too little text", cls: "border-amber-500/40 bg-amber-500/10 text-amber-300" },
-    none: { label: "No watermark signal", cls: "border-neutral-700 bg-neutral-900 text-neutral-400" }
+function Rewrite({ text, tokenizer, onText }: { text: string; tokenizer: ModelTokenizer | null; onText: (text: string) => void }) {
+  const [working, setWorking] = useState(false);
+  const [problem, setProblem] = useState("");
+  const running = useRef(new AbortController());
+  useEffect(() => () => running.current.abort(), []);
+
+  const rewrite = async () => {
+    running.current = new AbortController();
+    const ids: number[] = [];
+    setWorking(true);
+    setProblem("");
+    try {
+      await writeTake(
+        (await isModelCached()) ? "device" : "server",
+        { prompt: REWRITE + text, key: "", temperature: 1, seed: 1 },
+        (_, step) => {
+          ids.push(step.chosenId);
+          onText(tokenizer!.decode(ids));
+        },
+        running.current.signal,
+        ["plain"]
+      );
+    } catch (failure) {
+      setProblem(failure instanceof ServerRefused ? REFUSALS[failure.reason] : "The model could not run on this device.");
+    }
+    setWorking(false);
   };
-  const v = verdictMeta[result.verdict];
-  const pct = scorePct(result.z);
 
   return (
-    <div>
-      <div className="mb-3 flex flex-wrap items-center gap-3">
-        <span className={"border px-3 py-1 text-sm font-bold tracking-wide " + v.cls}>{v.label}</span>
-        <span className="font-mono text-xs text-neutral-400">
-          z = {result.z.toFixed(2)} · p ≈ {result.pValue < 0.001 ? result.pValue.toExponential(1) : result.pValue.toFixed(3)} · mean g = {result.meanScore.toFixed(3)}
-        </span>
-      </div>
-
-      <div className="mb-1 flex items-center gap-3">
-        <div className="min-w-0 flex-1">
-          <div className="relative h-3 bg-neutral-900">
-            <div aria-hidden="true" className="absolute inset-y-0 w-px bg-neutral-500" style={{ left: `${scorePct(0)}%` }} />
-            <div aria-hidden="true" className="absolute inset-y-0 w-px bg-neutral-500" style={{ left: `${scorePct(2.326)}%` }} />
-            <div aria-hidden="true" className="absolute inset-y-0 w-px bg-neutral-400" style={{ left: `${scorePct(3.09)}%` }} />
-            <div className="h-full bg-gradient-to-r from-neutral-600 via-sky-500 to-emerald-400" style={{ width: `${pct}%` }} />
-          </div>
-          <div className="relative mt-1 h-4 text-[11px] leading-4 text-neutral-400">
-            <span className="absolute -translate-x-1/2 whitespace-nowrap" style={{ left: `${scorePct(0)}%` }}>chance</span>
-            <span className="absolute -translate-x-1/2 whitespace-nowrap" style={{ left: `${scorePct(2.326)}%` }}>p=.01</span>
-            <span className="absolute -translate-x-1/2 whitespace-nowrap" style={{ left: `${scorePct(3.09)}%` }}>p=.001</span>
-          </div>
-        </div>
-        <div className="w-48 shrink-0 text-right font-mono text-xs text-neutral-400">
-          {result.n} ngrams scored · {result.masked} masked
-        </div>
-      </div>
-      <p className="mb-4 text-[11px] text-neutral-400">
-        Chance is z = 0. Under the independent keyed-coin null, the one-sided normal approximation marks "likely" at p ≤ .01 (z ≈ 2.326) and "strong" at p ≤ .001 (z ≈ 3.09). The raw score threshold grows with text length.
-      </p>
-
-      {/* Per-layer evidence */}
-      <div className="mb-3">
-        <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-neutral-400">evidence per watermark layer</p>
-        <div className="flex gap-px">
-          {result.layerMeans.map((m, i) => {
-            const lift = (m - 0.5) / 0.5; // -1..1
-            const bg = lift > 0 ? `rgba(16,185,129,${Math.min(0.15 + lift * 0.7, 0.85)})` : `rgba(244,63,94,${Math.min(0.15 - lift * 0.7, 0.85)})`;
-            return (
-              <div
-                className="h-6 flex-1"
-                key={i}
-                style={{ background: bg }}
-                title={`layer ${i + 1}: mean g = ${m.toFixed(3)} (weight ${i < result.layerMeans.length / 2 ? "high" : "low"})`}
-              />
-            );
-          })}
-        </div>
-        <p className="mt-1 text-[11px] text-neutral-400">
-          Each layer contributes keyed evidence; this demo scores it with an independent keyed-coin null approximation. Earlier layers carry higher weight (10 → 1, the reference detector's default). Green layers lean with the key, red against it, and intensity shows distance from chance.
-        </p>
-      </div>
-
-      <div className="flex flex-wrap gap-1">
-        {result.steps.map((s, i) => {
-          const gm = s.gValues.length ? s.gValues.reduce((a, g) => a + g, 0) / s.gValues.length : 0;
-          const cls = !s.scored
-            ? "border-neutral-800 bg-neutral-950/50 text-neutral-400 line-through decoration-neutral-700"
-            : gm >= 0.5
-              ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
-              : "border-neutral-800 bg-neutral-950 text-neutral-400";
-          const label = surfaces?.[i] ?? String(s.tokenId);
-          return (
-            <span
-              aria-pressed={selectedChip === i}
-              className={"cursor-pointer border px-1.5 py-0.5 font-mono text-xs focus-visible:outline-1 focus-visible:outline-offset-1 focus-visible:outline-sky-400 " + cls + (selectedChip === i ? " outline-2 outline-offset-1 outline-sky-400" : "")}
-              key={i}
-              onClick={() => setSelectedChip(selectedChip === i ? null : i)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  setSelectedChip(selectedChip === i ? null : i);
-                }
-              }}
-              role="button"
-              tabIndex={0}
-              title={s.scored ? `mean g = ${gm.toFixed(2)} of 30 layers` : s.contextIds.length < 4 ? "no full context yet" : "repeated context: masked"}
-            >
-              {label.trim() || "␣"}
-            </span>
-          );
-        })}
-      </div>
-      <p aria-live="polite" className="mt-2 min-h-4 text-[11px] leading-4 text-neutral-300">
-        {selectedChip !== null && result.steps[selectedChip]
-          ? (() => {
-              const s = result.steps[selectedChip];
-              const gm = s.gValues.length ? s.gValues.reduce((a, g) => a + g, 0) / s.gValues.length : 0;
-              const label = (surfaces?.[selectedChip] ?? String(s.tokenId)).trim() || "␣";
-              if (!s.scored) {
-                return s.contextIds.length < 4
-                  ? <>token “{label}” · excluded: no full context yet (first n−1 positions)</>
-                  : <>token “{label}” · excluded: repeated context, masked from the score</>;
-              }
-              return <>token “{label}” · position {selectedChip + 1} · mean g = {gm.toFixed(2)} of 30 layers</>;
-            })()
-          : null}
-      </p>
-      <p className="mt-3 text-[11px] leading-4 text-neutral-400">
-        One chip per token; green = its 30 keyed g-values lean with the key, grey = they lean against it. Struck-through chips are excluded from the score:
-        the first n−1 positions (no full context yet) and repeated contexts. Select a chip for its per-token mean g.
+    <div className="mt-4">
+      <Button disabled={!tokenizer || working || !text.trim() || text.length > MAX_REWRITE_CHARACTERS} onClick={rewrite}>{working ? "Retelling" : "Have an unmarked model retell it"}</Button>
+      <p className="mt-2 text-xs leading-5 text-neutral-400">
+        {problem
+          ? <span className="text-amber-300" role="alert">{problem}</span>
+          : text.length > MAX_REWRITE_CHARACTERS
+            ? `The model can retell up to ${MAX_REWRITE_CHARACTERS} characters at a time.`
+            : "The same model, with its watermark off, tells the passage again in simple words. Any phrase it copies keeps its marks. This sends the text to the site's server, which does not store it."}
       </p>
     </div>
+  );
+}
+
+function Verdict({ result }: { result: DetectionResult }) {
+  return (
+    <div aria-live="polite" className="mb-3">
+      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+        <span className="text-4xl font-bold tracking-tight text-neutral-50 tabular-nums">z {result.z.toFixed(1)}</span>
+        <VerdictBadge verdict={result.verdict} />
+      </div>
+      <p className="mt-2 text-xs leading-5 text-neutral-400">
+        {result.n === 0
+          ? "Nothing to score yet. Each scored token needs four tokens before it."
+          : `Scored ${result.n} tokens${result.masked > 0 ? ` and skipped ${result.masked} repeats` : ""}. Chance alone would score this high with probability p ${formatPValue(result.pValue)}.`}
+      </p>
+    </div>
+  );
+}
+
+function Layers({ result }: { result: DetectionResult }) {
+  return (
+    <div className="mt-5">
+      <h2 className="text-sm font-semibold text-neutral-100">Agreement with the key in each round</h2>
+      <div aria-hidden="true" className="relative mt-2 grid h-20 gap-0.5" style={{ gridTemplateColumns: `repeat(${result.layerMeans.length}, minmax(0, 1fr))` }}>
+        {result.layerMeans.map((mean, i) => (
+          <span className="relative" key={i} title={`round ${i + 1}: ${(mean * 100).toFixed(0)}% agree`}>
+            <span
+              className={"absolute inset-x-0 " + (mean >= 0.5 ? "bottom-1/2 rounded-t-sm bg-emerald-500" : "top-1/2 rounded-b-sm bg-neutral-600")}
+              style={{ height: result.n === 0 ? 0 : `${Math.min(50, Math.abs(mean - 0.5) * 150)}%` }}
+            />
+          </span>
+        ))}
+        <span className="absolute inset-x-0 top-1/2 h-px bg-neutral-500" />
+      </div>
+      <p className="mt-1 flex justify-between text-xs text-neutral-400"><span>round 1</span><span>round 30</span></p>
+      <p className="mt-1 text-xs leading-5 text-neutral-400">The line is chance, 50%. A marked text rises above it, mostly in the early rounds.</p>
+    </div>
+  );
+}
+
+function TokenEvidence({ pieces, result }: { pieces: Piece[]; result: DetectionResult }) {
+  if (pieces.length === 0) return <p className="text-sm text-neutral-400">No text yet.</p>;
+  return (
+    <p className="max-h-96 overflow-y-auto text-base leading-8 whitespace-pre-wrap text-neutral-200">
+      {result.steps.map((step, i) => {
+        const agree = step.gValues.reduce((sum, g) => sum + g, 0);
+        const strength = step.scored ? Math.max(0, Math.min(1, (agree / step.gValues.length - 0.5) / 0.25)) : 0;
+        const [, lead, body] = pieces[i].text.match(/^(\s*)([\s\S]*)$/)!;
+        return (
+          <span key={i}>
+            {lead}
+            <span
+              className={step.scored ? "px-px" : "text-neutral-500 line-through"}
+              style={{ background: strength > 0 ? `rgba(16,185,129,${0.12 + strength * 0.5})` : undefined }}
+              title={`“${tokenLabel(pieces[i].text)}”: ${step.scored ? `${agree} of ${step.gValues.length} rounds agree with the key` : step.contextIds.length < 4 ? "not scored, too few tokens before it" : "not scored, repeated context"}`}
+            >
+              {body}
+            </span>
+          </span>
+        );
+      })}
+    </p>
   );
 }

@@ -1,6 +1,6 @@
 // Shared UI primitives: cards, badges, section headings.
 
-import type { ComponentChildren, JSX } from "preact";
+import type { ButtonHTMLAttributes, ComponentChildren } from "preact";
 
 export function Card({ children, className = "" }: { children: ComponentChildren; className?: string }) {
   return <div className={"border border-neutral-800 bg-neutral-950 " + className}>{children}</div>;
@@ -40,7 +40,7 @@ const buttonTones: Record<ButtonTone, string> = {
 };
 
 /** One compact button language for the site's technical controls. */
-export function Button({ children, className = "", icon, tone = "secondary", ...props }: JSX.HTMLAttributes<HTMLButtonElement> & {
+export function Button({ children, className = "", icon, tone = "secondary", ...props }: ButtonHTMLAttributes<HTMLButtonElement> & {
   children: ComponentChildren;
   className?: string;
   icon?: ButtonIcon;
