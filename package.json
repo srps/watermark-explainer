@@ -5,24 +5,36 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
+    "model": "node scripts/build-model.mjs && node scripts/fetch-engine.mjs",
+    "predev": "npm run model",
     "dev": "vite",
+    "prebuild": "npm run model",
     "build": "vite build",
     "preview": "vite preview",
     "check": "tsc --noEmit",
     "lint": "oxlint",
     "format": "oxfmt",
-    "test": "node .test/run.mjs"
+    "test": "node .test/run.mjs",
+    "record": "node .test/record.mjs"
   },
   "dependencies": {
-    "preact": "^10.29.8"
+    "@huggingface/tokenizers": "^0.3.0",
+    "@vercel/functions": "^4.0.7",
+    "@wllama/wllama": "^4.1.0",
+    "@wllama/wllama-compat": "^4.1.0",
+    "preact": "^11.3.0"
   },
   "devDependencies": {
     "@preact/preset-vite": "^2.10.6",
-    "@tailwindcss/vite": "^4.3.3",
-    "oxfmt": "^0.74.0",
-    "oxlint": "^1.78.0",
-    "tailwindcss": "^4.3.3",
-    "typescript": "^7.0.2",
-    "vite": "^8.2.1"
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^24.19.5",
+    "oxfmt": "^0.84.0",
+    "oxlint": "^1.99.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5"
+  },
+  "overrides": {
+    "css-what": "^8.1.0"
   }
 }

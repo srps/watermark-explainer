@@ -1,0 +1,63 @@
+{
+  "runs": 24,
+  "temperature": 0.7,
+  "maxTokens": 200,
+  "types": {
+    "story": {
+      "detected": 24,
+      "tooShort": 0,
+      "falseAlarms": 0,
+      "medianZ": 9.1,
+      "medianTokens": 200,
+      "bits": 1.62
+    },
+    "letter": {
+      "detected": 24,
+      "tooShort": 0,
+      "falseAlarms": 2,
+      "medianZ": 6.9,
+      "medianTokens": 159,
+      "bits": 1.28
+    },
+    "explanation": {
+      "detected": 24,
+      "tooShort": 0,
+      "falseAlarms": 0,
+      "medianZ": 4.7,
+      "medianTokens": 75,
+      "bits": 1.18
+    },
+    "answer": {
+      "detected": 0,
+      "tooShort": 24,
+      "falseAlarms": 0,
+      "medianZ": -0.1,
+      "medianTokens": 7,
+      "bits": 0
+    },
+    "code": {
+      "detected": 2,
+      "tooShort": 0,
+      "falseAlarms": 0,
+      "medianZ": 0.8,
+      "medianTokens": 142,
+      "bits": 0.22
+    },
+    "quotation": {
+      "detected": 0,
+      "tooShort": 0,
+      "falseAlarms": 0,
+      "medianZ": 0.3,
+      "medianTokens": 78,
+      "bits": 0
+    },
+    "proofreading": {
+      "detected": 0,
+      "tooShort": 0,
+      "falseAlarms": 0,
+      "medianZ": 0.4,
+      "medianTokens": 59,
+      "bits": 0.06
+    }
+  }
+}

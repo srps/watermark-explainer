@@ -1,111 +1,72 @@
-// Scenarios — how the watermark behaves across the content types discussed
-// in Anthropic's explainer: dense in prose, sparse in facts, nearly
-// absent in code and quotations, thin in proofreading, full in translation.
-//
-// Nothing here is special-cased: the same 30-layer tournament update runs at
-// every eligible step. Zero-probability alternatives remain impossible;
-// nearly deterministic support therefore often leaves little effect, while
-// a rare keyed context can still move a merely low-probability token sharply.
-// Repeated contexts are masked, so sparsity is not a content-type switch.
-
+// Content types: how much watermark each kind of text can carry, measured on
+// the shipped model by .test/record.mjs.
 import { useState } from "preact/hooks";
-import { GenerationDemo } from "./GenerationDemo";
-import { Badge, Button, SectionTitle } from "./ui";
-import { SCENARIOS } from "../shared/scenarios";
+import { CONTENT_TYPES } from "../shared/contentTypes";
+import measured from "../shared/measured.json";
+import { Card, SectionTitle } from "./ui";
 import { readParam, writeParam } from "./urlState";
+import { WritingDemo } from "./WritingDemo";
 
-const DENSITY_TONE: Record<string, "green" | "amber" | "neutral"> = {
-  prose: "green",
-  translation: "green",
-  facts: "amber",
-  proofread: "amber",
-  code: "neutral",
-  quote: "neutral"
-};
-
-/** Tabs grouped by how much watermark signal the content type carries. */
-const TAB_GROUPS: { label: string; ids: string[] }[] = [
-  { label: "dense signal", ids: ["prose", "translation"] },
-  { label: "thin signal", ids: ["facts", "proofread"] },
-  { label: "almost none", ids: ["code", "quote"] }
-];
+type TypeId = keyof typeof measured.types;
+const statsOf = (id: string) => measured.types[id as TypeId];
+const falseAlarms = Object.values(measured.types).reduce((sum, t) => sum + t.falseAlarms, 0);
 
 export function Scenarios() {
-  const [active, setActive] = useState(() => {
-    const fromUrl = readParam("scenario");
-    return fromUrl && SCENARIOS.some((s) => s.id === fromUrl) ? fromUrl : SCENARIOS[0].id;
-  });
-  const scenario = SCENARIOS.find((s) => s.id === active) ?? SCENARIOS[0];
-
-  function select(id: string) {
-    setActive(id);
-    writeParam("scenario", id);
-  }
+  const [active, setActive] = useState(() => CONTENT_TYPES.find((t) => t.id === readParam("scenario")) ?? CONTENT_TYPES[0]);
+  const stats = statsOf(active.id);
 
   return (
     <div>
       <SectionTitle
-        kicker="content types"
         level={1}
+        sub="The watermark can only tilt a choice the model really has. Stories leave many choices open. Quotations leave none. Pick a kind of text to see it written both ways."
         title="Where the watermark shows up"
-        sub={
-          "The watermark can only shuffle probability among the tokens the model still allows. Open prose offers many choices; exact facts, quotations, and code offer fewer. Every example below generates a watermarked and an unwatermarked run from the same random stream, so compare the two detector strips directly."
-        }
       />
 
-      {/* Scenario tabs, grouped by signal density */}
-      <div className="mb-6 flex flex-wrap gap-x-6 gap-y-3">
-        {TAB_GROUPS.map((group) => (
-          <div key={group.label}>
-            <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-neutral-400">{group.label}</p>
-            <div className="flex flex-wrap gap-2">
-              {group.ids.map((id) => {
-                const s = SCENARIOS.find((sc) => sc.id === id)!;
-                return (
-                  <Button
-                    aria-pressed={s.id === active}
-                    className={s.id === active ? "border-emerald-500/70 bg-emerald-500/12 text-emerald-200" : ""}
-                    key={s.id}
-                    onClick={() => select(s.id)}
-                    tone="choice"
-                  >
-                    {s.title}
-                  </Button>
-                );
-              })}
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {/* Scenario summary */}
-      <div className="mb-4 border border-neutral-800 bg-neutral-950 px-4 py-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <p className="text-sm font-semibold">{scenario.title}</p>
-          <Badge tone={DENSITY_TONE[scenario.id] ?? "neutral"}>{scenario.expected}</Badge>
+      <Card className="mb-6 p-4 sm:p-5">
+        <h2 className="text-base font-semibold text-neutral-100">How often the detector finds the watermark</h2>
+        <p className="mt-1 mb-4 text-xs leading-5 text-neutral-400">
+          {measured.runs} watermarked runs per kind of text, up to {measured.maxTokens} tokens each, written by the model on this site.
+        </p>
+        <div className="space-y-1">
+          {CONTENT_TYPES.map((type) => {
+            const { detected, tooShort } = statsOf(type.id);
+            return (
+              <button
+                aria-pressed={type === active}
+                className="grid min-h-11 w-full grid-cols-[6.5rem_minmax(0,1fr)_7.5rem] items-center gap-3 border border-transparent px-2 text-left hover:bg-neutral-900 focus-visible:outline-2 focus-visible:outline-emerald-400 aria-pressed:border-neutral-500 aria-pressed:bg-neutral-900 sm:min-h-9 sm:grid-cols-[8rem_minmax(0,1fr)_9rem]"
+                key={type.id}
+                onClick={() => {
+                  setActive(type);
+                  writeParam("scenario", type.id);
+                }}
+                type="button"
+              >
+                <span className="text-sm font-medium text-neutral-100">{type.title}</span>
+                <span className="h-2 bg-neutral-800">
+                  <span className="block h-full rounded-r-sm bg-emerald-500" style={{ width: `${(detected / measured.runs) * 100}%` }} />
+                </span>
+                <span className="text-xs text-neutral-300 tabular-nums">{tooShort > measured.runs / 2 ? "too short to judge" : `${detected} of ${measured.runs}`}</span>
+              </button>
+            );
+          })}
         </div>
-        <p className="reading-rail mt-1.5 text-xs leading-5 text-neutral-400">{scenario.blurb}</p>
-      </div>
-
-      {/* key remounts the demo per scenario so runs never leak state across
-          scenarios of different lengths */}
-      <GenerationDemo
-        defaultKey="demo-key-001"
-        key={scenario.id}
-        mono={scenario.kind === "code"}
-        prompt={scenario.prompt}
-        specs={scenario.specs}
-      />
-
-      <div className="reading-rail mt-4 border border-neutral-900 bg-neutral-950/50 px-4 py-3">
-        <p className="text-xs leading-5 text-neutral-400">
-          <span className="font-semibold text-neutral-300">Why: </span>
-          {scenario.explanation}
+        <p className="mt-4 text-xs leading-5 text-neutral-400">
+          The same detector also read {measured.runs * CONTENT_TYPES.length} runs without a watermark and flagged {falseAlarms}. “Likely” means one false
+          alarm in a hundred by chance, so a few are expected.
         </p>
-        <p className="mt-2 text-xs leading-5 text-neutral-400">
-          Scope: these hand-authored candidate lists illustrate how the sampler reacts to different probability shapes. They are not a model-quality study, and this miniature's tokenizer and detector thresholds are not production implementations.
+      </Card>
+
+      <section className="reading-rail mb-6">
+        <h2 className="text-xl font-bold tracking-tight">{active.title}</h2>
+        <p className="mt-2 leading-7 text-neutral-300">{active.why}</p>
+        <p className="mt-2 text-sm leading-6 text-neutral-400">
+          The typical marked run scores z {stats.medianZ.toFixed(1)} over {stats.medianTokens} tokens. The model's average choice holds {stats.bits.toFixed(2)} bits
+          of uncertainty. Zero bits means only one word was possible.
         </p>
-      </div>
+      </section>
+
+      <WritingDemo key={active.id} types={[active]} />
     </div>
   );
 }

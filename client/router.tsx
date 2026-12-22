@@ -4,7 +4,7 @@
 
 import { createContext } from "preact";
 import { useContext, useEffect, useState } from "preact/hooks";
-import type { ComponentChildren, JSX } from "preact";
+import type { AnchorHTMLAttributes, ComponentChildren, JSX } from "preact";
 
 const PathContext = createContext("/");
 
@@ -38,7 +38,14 @@ export function Route({ element, path: _path }: { element: ComponentChildren; pa
   return <>{element}</>;
 }
 
-type LinkProps = JSX.HTMLAttributes<HTMLAnchorElement> & {
+export function navigate(to: string) {
+  // Skip pushState for the page we are on: same-page clicks mean
+  // "back to top", not a new history entry.
+  if (window.location.pathname !== to) window.history.pushState(null, "", to);
+  window.dispatchEvent(new PopStateEvent("popstate"));
+}
+
+type LinkProps = Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href" | "role"> & {
   to: string;
   children?: ComponentChildren;
 };
@@ -54,10 +61,7 @@ export function Link({ to, children, onClick, ...props }: LinkProps) {
         if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
           return;
         event.preventDefault();
-        // Skip pushState for the page we are on: same-page clicks mean
-        // "back to top", not a new history entry.
-        if (window.location.pathname !== to) window.history.pushState(null, "", to);
-        window.dispatchEvent(new PopStateEvent("popstate"));
+        navigate(to);
       }}
     >
       {children}

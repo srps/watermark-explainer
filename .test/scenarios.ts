@@ -19,7 +19,7 @@
 //   - IDs are derived from the surface form (tokenId), so every occurrence
 //     of the same form — generated or pasted — hashes identically.
 
-import { tokenId } from "./watermark.ts";
+import { tokenId } from "./miniature.ts";
 
 export interface Scenario {
   id: string;
