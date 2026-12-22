@@ -2,7 +2,7 @@
 // what it charges, and that the browser rebuilds exactly what it wrote.
 import { existsSync, readFileSync } from "node:fs";
 import { createHandler, SECONDS_PER_RUN } from "../server/handler.ts";
-import { memoryLimits, redisLimits } from "../server/limits.ts";
+import { closedLimits, memoryLimits, redisLimits, redisSettings } from "../server/limits.ts";
 import { replayer } from "../shared/take.ts";
 import { ModelTokenizer } from "../shared/tokenizer.ts";
 import { write } from "../shared/writer.ts";
@@ -103,6 +103,10 @@ check((await handler()(post(order, { "sec-fetch-site": "cross-site" }))).status 
   check((await (await broken(post(order))).text()) === "", "a model failure sends no done line");
   console.error = error;
 }
+
+check((await refusal(await handler({ limits: closedLimits })(post(order)))) === "503 off", "without a counter, live runs are off");
+check(redisSettings({ STORE_KV_REST_API_URL: "https://a", STORE_KV_REST_API_TOKEN: "b" })?.token === "b", "finds a database whose settings have a prefix");
+check(redisSettings({ KV_REST_API_URL: "https://a", KV_REST_API_READ_ONLY_TOKEN: "b" }) === null, "never uses the read-only password");
 
 if (process.env.TEST_REDIS_URL) {
   const shared = () => redisLimits(process.env.TEST_REDIS_URL, process.env.TEST_REDIS_TOKEN, { secondsPerDay: 100, runsPerVisitorPerHour: 3, secondsPerRun: 30 });

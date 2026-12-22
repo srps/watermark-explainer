@@ -13,7 +13,7 @@ const MAX_KEY_CHARACTERS = 200;
 const MAX_WAITING = 3;
 const RUNS: RunName[] = ["marked", "plain"];
 
-const STATUS: Record<Refusal, number> = { invalid: 400, visitor: 429, budget: 503, busy: 503, down: 503 };
+const STATUS: Record<Refusal, number> = { invalid: 400, visitor: 429, budget: 503, busy: 503, down: 503, off: 503 };
 const refuse = (reason: Refusal) => Response.json({ reason }, { status: STATUS[reason], headers: { "Cache-Control": "no-store" } });
 
 export interface HandlerOptions {

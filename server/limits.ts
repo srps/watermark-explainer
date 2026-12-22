@@ -12,7 +12,7 @@ export interface LimitSettings {
   secondsPerRun: number;
 }
 
-export type Admission = { refused: "visitor" | "budget" } | { refused: null; settle(seconds: number): Promise<void> };
+export type Admission = { refused: "visitor" | "budget" | "off" } | { refused: null; settle(seconds: number): Promise<void> };
 
 export interface Limits {
   admit(visitor: string): Promise<Admission>;
@@ -74,8 +74,18 @@ export function memoryLimits(settings: LimitSettings): Limits {
   };
 }
 
+/** The address and password of the connected Upstash database. Vercel puts a
+ * prefix before both names when the project's owner chooses one. */
+export function redisSettings(env: Record<string, string | undefined>): { url: string; token: string } | null {
+  for (const [name, url] of Object.entries(env)) {
+    const token = /(^|_)(KV_REST_API|REDIS_REST)_URL$/.test(name) && env[name.replace(/URL$/, "TOKEN")];
+    if (url && token) return { url, token };
+  }
+  return null;
+}
+
 /** Refuses everyone. A deployment without a shared counter has no safe limit. */
-export const closedLimits: Limits = { admit: async () => ({ refused: "budget" }) };
+export const closedLimits: Limits = { admit: async () => ({ refused: "off" }) };
 
 /** An IPv6 visitor usually holds a whole /64, so that counts as one address. */
 function network(address: string): string {

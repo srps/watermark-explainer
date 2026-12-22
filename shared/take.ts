@@ -51,7 +51,7 @@ export function replayer({ key, seed }: TakeSettings, run: RunName, texts: Recor
 export type LiveLine = { run: RunName; odds: number[]; texts: Record<number, string> } | { done: true };
 
 /** Why the server will not write a take. */
-export type Refusal = "invalid" | "visitor" | "budget" | "busy" | "down";
+export type Refusal = "invalid" | "visitor" | "budget" | "busy" | "down" | "off";
 
 /** Where the two runs first differ, or null while they still agree. */
 export function forkIndex({ marked, plain }: Pick<Take, "marked" | "plain">): number | null {

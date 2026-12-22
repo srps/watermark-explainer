@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { ModelTokenizer } from "../shared/tokenizer.ts";
 import { startEngine, type Engine } from "./engine.ts";
 import { CONTEXT, createHandler, SECONDS_PER_RUN } from "./handler.ts";
-import { closedLimits, memoryLimits, redisLimits, type Limits, type LimitSettings } from "./limits.ts";
+import { closedLimits, memoryLimits, redisLimits, redisSettings, type Limits, type LimitSettings } from "./limits.ts";
 
 const number = (name: string, fallback: number) => {
   const value = Number(process.env[name] ?? fallback);
@@ -18,9 +18,8 @@ function chooseLimits(): Limits {
     runsPerVisitorPerHour: number("LIVE_RUNS_PER_VISITOR", 10),
     secondsPerRun: SECONDS_PER_RUN
   };
-  const url = process.env.KV_REST_API_URL ?? process.env.UPSTASH_REDIS_REST_URL;
-  const token = process.env.KV_REST_API_TOKEN ?? process.env.UPSTASH_REDIS_REST_TOKEN;
-  if (url && token) return redisLimits(url, token, settings);
+  const redis = redisSettings(process.env);
+  if (redis) return redisLimits(redis.url, redis.token, settings);
   return process.env.VERCEL ? closedLimits : memoryLimits(settings);
 }
 

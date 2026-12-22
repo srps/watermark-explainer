@@ -18,7 +18,8 @@ export const REFUSALS: Record<Refusal, string> = {
   visitor: "You have reached the limit of live runs for this hour.",
   budget: "The server has used up its computing time for today. It starts again at midnight UTC.",
   busy: "The server is busy with other visitors. Try again in a few seconds.",
-  down: "The server did not answer."
+  down: "The server did not answer.",
+  off: "Live runs are switched off right now."
 };
 
 export function writeTake(
