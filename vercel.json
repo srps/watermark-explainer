@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "functions": {
     "api/write.ts": {
-      "maxDuration": 60,
+      "maxDuration": 120,
       "supportsCancellation": true,
       "includeFiles": "{model,public/model}/**"
     }

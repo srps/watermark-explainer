@@ -25,7 +25,7 @@ export interface Engine extends Model {
   stopped: Promise<void>;
 }
 
-const START_TIMEOUT_MS = 30_000;
+const START_TIMEOUT_MS = 20_000;
 /** Units per second in /proc on every Linux that Vercel runs. */
 const CLOCK_TICKS = 100;
 
@@ -69,9 +69,10 @@ export async function startEngine({ binary, model, tokenizer, slots, context, ar
       }
     },
     stop: () => void child.kill(),
-    async next(slot, ids, count) {
+    async next(slot, ids, count, signal) {
       const response = await fetch(`${url}/completion`, {
         method: "POST",
+        signal,
         body: JSON.stringify({ prompt: ids, ...oddsRequest(tokenizer, count), n_predict: 1, id_slot: slot, cache_prompt: true })
       });
       if (!response.ok) throw new Error(`the model answered HTTP ${response.status}`);

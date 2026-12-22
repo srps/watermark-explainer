@@ -14,7 +14,7 @@ export interface NextToken {
 /** Anything that can continue a token sequence. `slot` names an independent
  * text, so a backend can keep one cache per text. */
 export interface Model {
-  next(slot: number, ids: number[], count: number): Promise<NextToken[]>;
+  next(slot: number, ids: number[], count: number, signal?: AbortSignal): Promise<NextToken[]>;
 }
 
 export interface WriteOptions {
@@ -24,6 +24,8 @@ export interface WriteOptions {
   temperature: number;
   seed: number;
   slot: number;
+  /** Stops the model in the middle of a step. */
+  signal?: AbortSignal;
 }
 
 export const TOP_K = 40;
@@ -50,7 +52,7 @@ export async function* write(model: Model, options: WriteOptions): AsyncGenerato
   const sampler = new WatermarkSampler({ ...options, rng: makeRng(options.seed) });
   const ids = [...options.prompt];
   for (let i = 0; i < MAX_TOKENS; i++) {
-    const step = sampler.step(candidates(await model.next(options.slot, ids, TOP_K), options.temperature));
+    const step = sampler.step(candidates(await model.next(options.slot, ids, TOP_K, options.signal), options.temperature));
     if (END_TOKENS.has(step.chosenId)) return;
     ids.push(step.chosenId);
     yield step;

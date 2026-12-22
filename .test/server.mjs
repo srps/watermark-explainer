@@ -95,6 +95,28 @@ check((await handler()(post(order, { "sec-fetch-site": "cross-site" }))).status 
   check((await handle(post(order))).status === 200, "and the next visitor is served");
 }
 {
+  let busy = 0, most = 0;
+  const watched = { next: async (...args) => { most = Math.max(most, ++busy); await new Promise((r) => setTimeout(r, 1)); busy--; return fake.next(...args); } };
+  const handle = handler({ model: async () => watched, limits: limits({ runsPerVisitorPerHour: 1 }) });
+  const from = (ip) => handle(post({ ...order, runs: ["plain"] }, { "x-real-ip": ip }));
+  const first = await from("10.0.0.1");
+  const refused = await from("10.0.0.1");
+  const second = await from("10.0.0.2");
+  await Promise.all([first.text(), second.text()]);
+  check(refused.status === 429 && most === 1, "a refused visitor does not let two takes run at once");
+}
+{
+  const settled = [];
+  const counted = { admit: async () => ({ refused: null, settle: async (seconds) => void settled.push(seconds) }) };
+  const stuck = { next: (_slot, _ids, _count, signal) => new Promise((_, reject) => signal?.addEventListener("abort", () => reject(signal.reason))) };
+  for (const [name, model] of [["model", async () => stuck], ["start", () => new Promise(() => {})]]) {
+    const response = await handler({ limits: counted, model, secondsPerRun: 0.05 })(post(order));
+    const ended = await Promise.race([response.text().then(() => true), new Promise((r) => setTimeout(r, 1000, false))]);
+    check(ended, `the time limit ends a run whose ${name} hangs`);
+  }
+  check(settled.length === 2, "and both runs are settled");
+}
+{
   const error = console.error;
   console.error = () => {};
   const down = handler({ limits: { admit: async () => { throw new Error("no counter"); } } });

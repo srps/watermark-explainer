@@ -25,9 +25,10 @@ export interface HandlerOptions {
   processorSeconds(): number;
   /** Keeps the function running until the promise settles. */
   keepAlive?(work: Promise<unknown>): void;
+  secondsPerRun?: number;
 }
 
-export function createHandler({ tokenizer, limits, model, processorSeconds, keepAlive }: HandlerOptions): (request: Request) => Promise<Response> {
+export function createHandler({ tokenizer, limits, model, processorSeconds, keepAlive, secondsPerRun = SECONDS_PER_RUN }: HandlerOptions): (request: Request) => Promise<Response> {
   // One take at a time: a second one would only slow the first on one core.
   let last: Promise<void> = Promise.resolve();
   let waiting = 0;
@@ -43,9 +44,11 @@ export function createHandler({ tokenizer, limits, model, processorSeconds, keep
 
     waiting++;
     const previous = last;
-    let release = () => {};
-    last = new Promise<void>((resolve) => (release = resolve));
-    const leave = () => { waiting--; release(); };
+    const own = Promise.withResolvers<void>();
+    // A visitor who is refused leaves early, so the next one must still wait
+    // for everyone before them.
+    last = previous.then(() => own.promise);
+    const leave = () => { waiting--; own.resolve(); };
 
     let admission: Admission;
     try {
@@ -77,14 +80,13 @@ export function createHandler({ tokenizer, limits, model, processorSeconds, keep
     const body = new ReadableStream<Uint8Array>({
       async start(controller) {
         await previous;
-        const stop = AbortSignal.any([request.signal, cancelled.signal, AbortSignal.timeout(SECONDS_PER_RUN * 1000)]);
+        const stop = AbortSignal.any([request.signal, cancelled.signal, AbortSignal.timeout(secondsPerRun * 1000)]);
         const known = new Set<number>();
+        let failed = false;
         try {
-          const ready = stop.aborted ? null : await model();
+          const ready = await until(stop, model);
           await Promise.all(order.runs.map(async (run, slot) => {
-            if (!ready) return;
-            for await (const step of write(ready, { ...order.settings, prompt, watermark: run === "marked", slot })) {
-              if (stop.aborted) return;
+            for await (const step of write(ready, { ...order.settings, prompt, watermark: run === "marked", slot, signal: stop })) {
               const fresh = step.candidates.filter(({ id }) => !known.has(id));
               fresh.forEach(({ id }) => known.add(id));
               send(controller, {
@@ -94,11 +96,14 @@ export function createHandler({ tokenizer, limits, model, processorSeconds, keep
               });
             }
           }));
-          if (!cancelled.signal.aborted) send(controller, { done: true });
         } catch (error) {
-          // The missing last line tells the browser that the take is incomplete.
-          console.error("write:", error instanceof Error ? error.message : "failed");
+          if (!stop.aborted) {
+            // The missing last line tells the browser that the take is incomplete.
+            failed = true;
+            console.error("write:", error instanceof Error ? error.message : "failed");
+          }
         }
+        if (!failed && !cancelled.signal.aborted) send(controller, { done: true });
         await charge();
         leave();
         finished.resolve();
@@ -108,6 +113,15 @@ export function createHandler({ tokenizer, limits, model, processorSeconds, keep
     });
     return new Response(body, { headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store" } });
   };
+}
+
+/** Runs `work`, but stops waiting for it once the signal fires. */
+function until<T>(signal: AbortSignal, work: () => Promise<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    signal.throwIfAborted();
+    signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+    work().then(resolve, reject);
+  });
 }
 
 async function readOrder(request: Request): Promise<{ settings: TakeSettings; runs: RunName[] } | null> {
