@@ -27,6 +27,7 @@ import {
   falsePositiveRate, sha256String
 } from "./entry.ts";
 import { SCENARIOS } from "./entry.ts";
+import { averageOdds, KEYS, MODEL_ODDS, oddsWithKey } from "../shared/oneWord.ts";
 
 const KEY = "***";
 const byId = (id) => SCENARIOS.find((s) => s.id === id);
@@ -384,6 +385,15 @@ console.log("\n=== 9. Key handling and determinism ===");
 
   const forced = generateTrace([{ candidates: [{ id: tokenId(" only"), text: " only", w: 100 }] }], { watermark: true, key: KEY, rng: makeRng(2) });
   check("one-candidate distribution reports zero movement", forced.steps[0].effectSize === 0, String(forced.steps[0].effectSize));
+}
+
+// ---- 10. The one-word introduction ----
+console.log("\n=== 10. One-word introduction ===");
+{
+  const favorites = KEYS.map((key) => { const odds = oddsWithKey(key); return odds.findIndex((p) => p > 0.9); });
+  check("each offered key clearly favors a different word", !favorites.includes(-1) && new Set(favorites).size === KEYS.length, favorites.join());
+  const mean = averageOdds(1000);
+  check("averaging over keys returns to the model's odds", mean.every((p, j) => Math.abs(p - MODEL_ODDS[j]) < 0.04), mean.join());
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
