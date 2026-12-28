@@ -23,20 +23,23 @@ const REWRITE = "Retell this in simple words for a child:\n\n";
 const MAX_REWRITE_CHARACTERS = MAX_PROMPT_CHARACTERS - REWRITE.length;
 
 interface Examples { marked: string; plain: string }
-interface Damage { swapped: number; kept: number }
-const INTACT: Damage = { swapped: 0, kept: 100 };
+/** Each is a percentage of the words. */
+interface Damage { swapped: number; cutStart: number; cutEnd: number }
+const INTACT: Damage = { swapped: 0, cutStart: 0, cutEnd: 0 };
 
-/** Swap a share of the words for others from the same text, then keep only
- * the opening. Raising the share swaps more words and never undoes one. */
-function damage(text: string, { swapped, kept }: Damage): string {
+/** Swap a share of the words for others from the same text, then cut
+ * words off either end. Raising the share swaps more words and never undoes one. */
+function damage(text: string, { swapped, cutStart, cutEnd }: Damage): string {
   const parts = text.split(/(\s+)/);
   const words = parts.flatMap((part, i) => (/\S/.test(part) ? [i] : []));
   const rng = makeRng(1);
   const order = words.map((i) => ({ i, rank: rng(), from: words[Math.floor(rng() * words.length)] })).sort((a, b) => a.rank - b.rank);
   const result = [...parts];
   for (const { i, from } of order.slice(0, Math.round((swapped / 100) * words.length))) result[i] = parts[from];
-  const last = words[Math.max(0, Math.ceil((kept / 100) * words.length) - 1)] ?? 0;
-  return result.slice(0, last + 1).join("");
+  // At least one word survives, even when the two cuts overlap.
+  const first = Math.max(0, Math.min(words.length - 1, Math.floor((cutStart / 100) * words.length)));
+  const last = Math.max(first, Math.ceil((1 - cutEnd / 100) * words.length) - 1);
+  return result.slice(cutStart === 0 ? 0 : words[first], (words[last] ?? 0) + 1).join("");
 }
 
 export function Detect() {
@@ -61,7 +64,7 @@ export function Detect() {
     );
   }, []);
 
-  const text = useMemo(() => (edits.swapped === 0 && edits.kept === 100 ? original : damage(original, edits)), [original, edits]);
+  const text = useMemo(() => (edits.swapped === 0 && edits.cutStart === 0 && edits.cutEnd === 0 ? original : damage(original, edits)), [original, edits]);
   const pieces = useMemo(() => tokenizer?.encode(text) ?? [], [tokenizer, text]);
   const result = useMemo(() => detectTokenIds(pieces.map((p) => p.id), key), [pieces, key]);
 
@@ -103,7 +106,12 @@ export function Detect() {
 
           <h2 className="mt-6 text-base font-semibold text-neutral-100">Try to break it</h2>
           <DamageSlider label="Words swapped" onChange={(swapped) => setEdits({ ...edits, swapped })} value={edits.swapped} />
-          <DamageSlider label="Text kept" onChange={(kept) => setEdits({ ...edits, kept })} value={edits.kept} />
+          <DamageSlider label="Cut from the start" onChange={(cutStart) => setEdits({ ...edits, cutStart })} value={edits.cutStart} />
+          <DamageSlider label="Cut from the end" onChange={(cutEnd) => setEdits({ ...edits, cutEnd })} value={edits.cutEnd} />
+          <p className="mt-2 text-xs leading-5 text-neutral-400">
+            Cutting the start shows that the detector doesn't need what came before, your prompt included. The score mostly drops because there is less
+            text to count.
+          </p>
           <Rewrite onText={use} text={text} tokenizer={tokenizer} />
         </Card>
 
@@ -150,7 +158,7 @@ export function Detect() {
 function DamageSlider({ label, value, onChange }: { label: string; value: number; onChange: (value: number) => void }) {
   return (
     <label className="mt-3 flex min-h-8 items-center gap-3 text-sm text-neutral-300">
-      <span className="w-28 shrink-0">{label}</span>
+      <span className="w-32 shrink-0">{label}</span>
       <input className="min-w-0 flex-1 accent-emerald-400" max="100" min="0" onInput={(e) => onChange(Number(e.currentTarget.value))} step="5" type="range" value={value} />
       <span className="w-11 text-right font-mono text-xs tabular-nums">{value}%</span>
     </label>
