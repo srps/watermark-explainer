@@ -1,5 +1,6 @@
 import { Link, Route, Router, Routes } from "./router";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { Compare } from "./Compare";
 import { Detect } from "./Detect";
 import { Home } from "./Home";
 import { Limits } from "./Limits";
@@ -10,6 +11,7 @@ const NAV = [
   { to: "/", label: "How it works" },
   { to: "/scenarios", label: "Content types" },
   { to: "/detect", label: "Detect it" },
+  { to: "/compare", label: "Compare methods" },
   { to: "/limits", label: "Limits & sources" }
 ];
 
@@ -135,6 +137,7 @@ export function App() {
             <Route element={<Home />} path="/" />
             <Route element={<Scenarios />} path="/scenarios" />
             <Route element={<Detect />} path="/detect" />
+            <Route element={<Compare />} path="/compare" />
             <Route element={<Limits />} path="/limits" />
             <Route
               element={
@@ -152,7 +155,7 @@ export function App() {
 
         <footer className="border-t border-neutral-900">
           <div className="mx-auto max-w-5xl px-5 py-6 text-[11px] leading-5 text-neutral-400 lg:max-w-6xl xl:max-w-7xl xl:px-8 2xl:max-w-352">
-            <p>An unofficial educational demo, not affiliated with Anthropic or Google DeepMind. The SynthID math is reference-checked. The detector's
+            <p>An unofficial educational demo, not affiliated with Anthropic, Google DeepMind, OpenAI, or Mistral. The SynthID and textGrain math is reference-checked. The detector's
             thresholds and key format are this site's own. The approach is described in{" "}
             <ExternalLink className="text-neutral-400 underline decoration-neutral-700 underline-offset-2 hover:text-neutral-200" href="https://www.anthropic.com/news/claude-text-watermark">
               How Claude's text watermark works

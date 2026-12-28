@@ -15,7 +15,8 @@
     "lint": "oxlint",
     "format": "oxfmt",
     "test": "node .test/run.mjs",
-    "record": "node .test/record.mjs"
+    "record": "node .test/record.mjs",
+    "compare": "node .test/compare.mjs"
   },
   "dependencies": {
     "@huggingface/tokenizers": "^0.3.0",

@@ -18,6 +18,9 @@ outputs* (Nature, 2024).
   proofreading, measured on the shipped model.
 - **Detect it** (`/detect`): a detector that needs only a text and a key. Swap
   words, crop, try a wrong key, or have the unmarked model retell the text.
+- **Compare methods** (`/compare`): the same model marked by SynthID-Text, by
+  OpenAI's textGrain, and by a keyed draw. Change the key on one choice, replay
+  rewrites of one prompt, and see how often each mark is found.
 - **Limits & sources** (`/limits`): guarantees, removal attacks, other
   watermark designs, and an annotated source list, current to December 2026.
 
@@ -95,7 +98,7 @@ verdict are derived from that same statistic: `p <= .01` is "likely" and
 
 ## Validation and scope
 
-`npm test` runs four checks at once:
+`npm test` runs these checks at once:
 
 - `.test/xval_check.mjs` compares the hash IV, LCG accumulation, ngram keys,
   g-values, repetition masks, and probability recurrence with vectors produced
@@ -108,9 +111,14 @@ verdict are derived from that same statistic: `p <= .01` is "likely" and
 - `.test/server.mjs` checks what the live server refuses and charges, and that
   the browser rebuilds exactly what the server wrote. Set `TEST_REDIS_URL` and
   `TEST_REDIS_TOKEN` to an empty test database to check the shared budget too.
+- `.test/methods.mjs` compares textGrain with vectors from OpenAI's
+  [reference code](https://github.com/openai/textgrain), and checks that each
+  method on the Compare page keeps the model's odds on average, finds its own
+  mark, and stays quiet on other text.
 
+`npm run compare` measures the three methods and records their rewrites.
 `npm run record` writes the recordings again and measures detection rates over
-24 runs per content type. It needs `llama-server` from llama.cpp.
+24 runs per content type. Both need `llama-server` from llama.cpp.
 
 The SynthID core is reference-checked. The string-to-integer key expansion is
 this site's own, and the detector uses a disclosed normal approximation rather
@@ -212,3 +220,5 @@ npx vercel deploy --prod
 ## License
 
 This project is released under the [MIT License](LICENSE).
+`shared/textgrain.ts` is ported from OpenAI's textgrain and stays under the
+[Apache License 2.0](licenses/textgrain.txt).

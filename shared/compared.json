@@ -1,0 +1,151 @@
+{
+  "runs": 24,
+  "temperature": 0.7,
+  "types": {
+    "story": {
+      "synthid": {
+        "detected": 24,
+        "tooShort": 0,
+        "falseAlarms": 0
+      },
+      "textgrain": {
+        "detected": 24,
+        "tooShort": 0,
+        "falseAlarms": 0
+      },
+      "keyed": {
+        "detected": 24,
+        "tooShort": 0,
+        "falseAlarms": 0
+      }
+    },
+    "letter": {
+      "synthid": {
+        "detected": 24,
+        "tooShort": 0,
+        "falseAlarms": 0
+      },
+      "textgrain": {
+        "detected": 23,
+        "tooShort": 0,
+        "falseAlarms": 0
+      },
+      "keyed": {
+        "detected": 24,
+        "tooShort": 0,
+        "falseAlarms": 0
+      }
+    },
+    "explanation": {
+      "synthid": {
+        "detected": 24,
+        "tooShort": 0,
+        "falseAlarms": 0
+      },
+      "textgrain": {
+        "detected": 17,
+        "tooShort": 0,
+        "falseAlarms": 0
+      },
+      "keyed": {
+        "detected": 22,
+        "tooShort": 0,
+        "falseAlarms": 0
+      }
+    },
+    "answer": {
+      "synthid": {
+        "detected": 0,
+        "tooShort": 24,
+        "falseAlarms": 0
+      },
+      "textgrain": {
+        "detected": 0,
+        "tooShort": 24,
+        "falseAlarms": 0
+      },
+      "keyed": {
+        "detected": 0,
+        "tooShort": 24,
+        "falseAlarms": 0
+      }
+    },
+    "code": {
+      "synthid": {
+        "detected": 3,
+        "tooShort": 0,
+        "falseAlarms": 0
+      },
+      "textgrain": {
+        "detected": 2,
+        "tooShort": 0,
+        "falseAlarms": 1
+      },
+      "keyed": {
+        "detected": 4,
+        "tooShort": 0,
+        "falseAlarms": 0
+      }
+    },
+    "quotation": {
+      "synthid": {
+        "detected": 0,
+        "tooShort": 0,
+        "falseAlarms": 0
+      },
+      "textgrain": {
+        "detected": 0,
+        "tooShort": 0,
+        "falseAlarms": 0
+      },
+      "keyed": {
+        "detected": 0,
+        "tooShort": 0,
+        "falseAlarms": 0
+      }
+    },
+    "proofreading": {
+      "synthid": {
+        "detected": 0,
+        "tooShort": 0,
+        "falseAlarms": 0
+      },
+      "textgrain": {
+        "detected": 2,
+        "tooShort": 0,
+        "falseAlarms": 1
+      },
+      "keyed": {
+        "detected": 2,
+        "tooShort": 0,
+        "falseAlarms": 1
+      }
+    }
+  },
+  "rewrites": 6,
+  "rewriteSets": 24,
+  "variety": {
+    "synthid": {
+      "different": 5.8,
+      "sharedTokens": 15
+    },
+    "textgrain": {
+      "different": 6,
+      "sharedTokens": 3
+    },
+    "keyed": {
+      "different": 2.1,
+      "sharedTokens": 144
+    },
+    "plain": {
+      "different": 6,
+      "sharedTokens": 1
+    }
+  },
+  "randomness": {
+    "synthid": 0.16,
+    "textgrain": 0.66,
+    "keyed": 0.03,
+    "plain": 1
+  }
+}
