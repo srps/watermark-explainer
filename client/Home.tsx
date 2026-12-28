@@ -191,7 +191,7 @@ export function Home() {
       <section className="mb-12">
         <SectionTitle
           title="Checking the text afterwards"
-          sub="The detector needs the text and the key. It never sees the model. More words give more evidence, and some kinds of text give very little."
+          sub="The detector needs the text and the key. It never sees the model or the prompt. More words give more evidence, and some kinds of text give very little."
         />
         <dl className="grid gap-x-10 gap-y-6 sm:grid-cols-3">
           {[
