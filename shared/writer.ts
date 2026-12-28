@@ -49,7 +49,15 @@ export function oddsRequest(tokenizer: ModelTokenizer, count: number) {
 }
 
 export async function* write(model: Model, options: WriteOptions): AsyncGenerator<StepResult> {
-  const sampler = new WatermarkSampler({ ...options, rng: makeRng(options.seed) });
+  yield* writeWith(model, options, new WatermarkSampler({ ...options, rng: makeRng(options.seed) }));
+}
+
+/** Writes with any sampler that picks a token from the model's odds. */
+export async function* writeWith<Step extends { chosenId: number }>(
+  model: Model,
+  options: Pick<WriteOptions, "prompt" | "temperature" | "slot" | "signal">,
+  sampler: { step(base: BaseCandidate[]): Step }
+): AsyncGenerator<Step> {
   const ids = [...options.prompt];
   for (let i = 0; i < MAX_TOKENS; i++) {
     const step = sampler.step(candidates(await model.next(options.slot, ids, TOP_K, options.signal), options.temperature));
