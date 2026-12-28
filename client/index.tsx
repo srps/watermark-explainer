@@ -36,6 +36,17 @@ export function App() {
     mainRef.current?.focus({ preventScroll: true });
   };
 
+  /** Show the section a link names, such as /limits#quality. */
+  const jumpToTarget = () => {
+    const target = document.getElementById(window.location.hash.slice(1));
+    if (!target) return false;
+    navGraceUntilRef.current = Date.now() + 800;
+    target.scrollIntoView();
+    lastYRef.current = window.scrollY;
+    setHeaderHidden(false);
+    return true;
+  };
+
   useEffect(() => {
     const syncPath = () => {
       const next = window.location.pathname;
@@ -47,8 +58,8 @@ export function App() {
         return;
       }
       // A Link to the page we are already on means "back to the top".
-      if (samePage) jumpToTop();
-      else setCurrentPath(next);
+      if (!samePage) setCurrentPath(next);
+      else if (!jumpToTarget()) jumpToTop();
     };
     syncPath();
     window.addEventListener("popstate", syncPath);
@@ -96,9 +107,10 @@ export function App() {
   useEffect(() => {
     if (!mounted.current) {
       mounted.current = true;
+      jumpToTarget();
       return;
     }
-    jumpToTop();
+    if (!jumpToTarget()) jumpToTop();
   }, [currentPath]);
 
   return (

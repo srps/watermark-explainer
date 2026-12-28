@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { ModelTokenizer } from "../shared/tokenizer.ts";
 import { CONTENT_TYPES } from "../shared/contentTypes.ts";
 import { evidenceCurve } from "../shared/synthid.ts";
-import { changedByWatermark, forkIndex, replay } from "../shared/take.ts";
+import { changedByWatermark, clearestChange, forkIndex, forkWords, replay, wordAt } from "../shared/take.ts";
 import { detectTokenIds } from "../shared/watermark.ts";
 
 const read = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url)));
@@ -38,6 +38,23 @@ for (const type of CONTENT_TYPES) {
     const pasted = tokenizer.encode(tokenizer.decode(ids)).map((p) => p.id);
     check(detectTokenIds(pasted, recorded.settings.key).verdict === detection.verdict, `${type.id}: pasted text gets the same verdict`);
   }
+}
+
+// The examples the home page opens with: words shown whole, and a change that
+// is easy to follow.
+const EXAMPLES = {
+  story: { split: ["island", "seaside"], clearest: ["beyond", "ahead"] },
+  letter: { split: ["", ""], clearest: ["towns", "cities"] },
+  explanation: { split: ["Rayzer's", "Ray Theory"], clearest: ["colors", "frequencies"] }
+};
+for (const [id, { split, clearest }] of Object.entries(EXAMPLES)) {
+  const take = replay(read(`../public/recorded/${id}.json`));
+  const words = forkWords(take, forkIndex(take));
+  check([words.plain, words.marked].join() === split.join(), `${id}: the split reads “${words.plain}” and “${words.marked}”`);
+  const index = clearestChange(take.marked);
+  const step = take.marked[index];
+  const shown = [step.candidates[step.plainIndex].text.trim(), wordAt(take.marked, index)];
+  check(shown.join() === clearest.join(), `${id}: the example opens on “${shown[1]}” in place of “${shown[0]}”`);
 }
 
 if (!tokenizer) console.log("  skip  pasted-text checks: run `npm run model` first");

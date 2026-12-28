@@ -19,8 +19,8 @@ export function Scenarios() {
     <div>
       <SectionTitle
         level={1}
-        sub="The watermark can only tilt a choice the model really has. That happens often in a story and almost never in a quotation. Pick a kind of text to see it written both ways."
-        title="Where the watermark shows up"
+        sub="The watermark only works where the model can choose between words. That happens often in a story and almost never in a quotation. Choose a kind of text to see it written with and without the watermark."
+        title="Detection by kind of text"
       />
 
       <Card className="mb-6 p-4 sm:p-5">

@@ -40,8 +40,9 @@ export function Route({ element, path: _path }: { element: ComponentChildren; pa
 
 export function navigate(to: string) {
   // Skip pushState for the page we are on: same-page clicks mean
-  // "back to top", not a new history entry.
-  if (window.location.pathname !== to) window.history.pushState(null, "", to);
+  // "back to top", not a new history entry. A link that drops the current
+  // #section does get one, or the page would jump back to that section.
+  if (window.location.pathname + window.location.hash !== to) window.history.pushState(null, "", to);
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
 

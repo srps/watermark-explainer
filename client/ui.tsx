@@ -6,10 +6,32 @@ export function Card({ children, className = "" }: { children: ComponentChildren
   return <div className={"border border-neutral-800 bg-neutral-950 " + className}>{children}</div>;
 }
 
-export function SectionTitle({ kicker, title, sub, level = 2 }: { kicker?: string; title: string; sub?: string; level?: 1 | 2 }) {
+/** A card that shows its title and badge, and opens to show the rest. */
+export function Disclosure({ title, badge, children, heading = false }: {
+  title: string;
+  badge: ComponentChildren;
+  children: ComponentChildren;
+  heading?: boolean;
+}) {
+  return (
+    <details className="group border border-neutral-800 bg-neutral-950">
+      <summary className="flex min-h-11 cursor-pointer list-none items-start gap-3 p-4 hover:bg-neutral-900 focus-visible:outline-2 focus-visible:outline-emerald-400 [&::-webkit-details-marker]:hidden">
+        <span className="flex min-w-0 flex-1 flex-wrap items-start justify-between gap-2 text-sm leading-6 font-semibold text-neutral-200">
+          {heading ? <h3>{title}</h3> : <span className="reading-rail">{title}</span>}
+          {badge}
+        </span>
+        <svg aria-hidden="true" className="mt-1 h-4 w-4 shrink-0 text-neutral-400 transition-transform group-open:rotate-180 motion-reduce:transition-none" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" viewBox="0 0 16 16">
+          <path d="m4 6 4 4 4-4" />
+        </svg>
+      </summary>
+      <div className="px-4 pb-4">{children}</div>
+    </details>
+  );
+}
+
+export function SectionTitle({ title, sub, level = 2 }: { title: string; sub?: string; level?: 1 | 2 }) {
   return (
     <div className="reading-rail mb-6">
-      {kicker ? <p className="mb-2 text-xs font-semibold uppercase tracking-[0.2em] text-emerald-400">{kicker}</p> : null}
       {level === 1
         ? <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{title}</h1>
         : <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">{title}</h2>}
