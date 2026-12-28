@@ -41,6 +41,7 @@ export function App() {
     navGraceUntilRef.current = Date.now() + 800;
     target.scrollIntoView();
     lastYRef.current = window.scrollY;
+    setHeaderHidden(false);
     return true;
   };
 
