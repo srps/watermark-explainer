@@ -11,7 +11,7 @@ import measured from "../shared/measured.json";
 import { gValues, makeConfig, updateProbs } from "../shared/synthid";
 
 const FACTS = [
-  { icon: "invisible", title: "No measured quality loss", body: "DeepMind's controlled evaluations and nearly 20-million-response live experiment found no statistically significant quality difference; Anthropic reports the same in its internal evaluation. The signal lives in token choices, not hidden characters." },
+  { icon: "invisible", title: "No measured quality loss", body: "DeepMind's controlled evaluations and nearly 20-million-response live experiment found no statistically significant quality difference; Anthropic reports the same in its internal evaluation. The mark is in which tokens the model picks. No hidden characters are added." },
   { icon: "no-extra-tokens", title: "No extra tokens", body: "The watermark rearranges the sampling odds among candidates. It adds no tokens; the SynthID paper reports negligible computational overhead, though production cost depends on the implementation." },
   { icon: "key", title: "Verification needs a matching detector", body: "This demo recomputes every ngram's g-values with the key. A deployed system can instead keep its detector private, expose it through an API, or publish it." },
   { icon: "random", title: "Sampling stays probabilistic", body: "The 30 layers change the probabilities, then sampling proceeds as usual. A token whose odds fell can still win the draw." },
@@ -20,9 +20,9 @@ const FACTS = [
 
 const REASONS = [
   { title: "The law asks for it", body: "Since August 2026, the EU's AI Act has required AI-made text to carry a mark that machines can detect. Anthropic gives this as its reason, and it marks Claude's text everywhere, not only in the EU." },
-  { title: "Readers want to know", body: "Teachers, editors, and courts all have reasons to ask where a text came from. A hit is a useful clue. A miss settles nothing, because a rewrite can remove the mark and other models may not carry one." },
+  { title: "Readers want to know", body: "Teachers, editors, and courts all have reasons to ask where a text came from. If the detector finds a mark, that is useful evidence. If it doesn't, the text may still be AI-made, because a rewrite can remove the mark and some models don't add one." },
   { title: "AI companies want to know too", body: "Models trained over and over on AI-made text can get worse. A mark could help a company spot its own output before training on it. We know of no company that says it uses its text watermark this way." },
-  { title: "Is there another way?", body: "A company could keep a copy of everything its model writes and search it. In one study that caught 80% to 97% of paraphrased texts, with one false alarm in a hundred. The price is storing everyone's text, which a watermark avoids." }
+  { title: "Is there another way?", body: "A company could keep a copy of everything its model writes and search it. In one study that caught 80% to 97% of paraphrased texts, with one false alarm in a hundred. It would have to store everyone's text, though, and a watermark doesn't need that." }
 ];
 
 /** Fact icons: one drawn stroke family in the site's signal color, no emoji. */
@@ -119,7 +119,7 @@ function QualityClaim() {
         </div>
         <div className="border-t border-neutral-900 px-4 py-3 text-[11px] leading-5 text-neutral-400">
           <p>
-            <strong className="text-neutral-300">Non-distortion is an average.</strong> The last column runs 200,000 independent g-value assignments through Google DeepMind's reference recurrence and averages the results.
+            The last column runs 200,000 independent g-value assignments through Google DeepMind's reference recurrence and averages the results.
           </p>
           <details className="mt-2 border-t border-neutral-900 pt-2">
             <summary className="cursor-pointer text-neutral-400 hover:text-neutral-200">Mathematical statement</summary>
@@ -141,15 +141,15 @@ function QualityClaim() {
           </p>
         </Card>
         <Card className="p-4">
-          <p className="mb-1 text-sm font-semibold text-emerald-300">Impossible words stay impossible</p>
+          <p className="mb-1 text-sm font-semibold text-emerald-300">Ruled-out words are never brought back</p>
           <p className="text-xs leading-5 text-neutral-400">
             Every update multiplies. A token removed by top-k, top-p, or a hard constraint stays removed. Factual answers and constrained code can have a narrower post-decoding distribution, leaving less room for the watermark to move probability.
           </p>
         </Card>
         <Card className="p-4">
-          <p className="mb-1 text-sm font-semibold text-amber-300">Answers can get better or worse</p>
+          <p className="mb-1 text-sm font-semibold text-amber-300">A single answer can get better or worse</p>
           <p className="text-xs leading-5 text-neutral-400">
-            The shifted odds might dodge a poor continuation or promote one. The g-values know nothing about meaning or quality, so either effect is accidental. Non-distortion is a statement about the expected token distribution; quality is a separate empirical question.
+            The shifted odds can steer the model away from a poor word or towards one. The g-values carry no information about meaning or quality, so either effect is accidental. Non-distortion only covers the average odds. Whether readers notice a difference in quality has to be tested.
           </p>
         </Card>
       </div>
@@ -166,7 +166,7 @@ export function Home() {
         <h1 className="reading-rail text-3xl font-bold leading-tight tracking-tight sm:text-5xl">How Claude's text watermark works</h1>
         <p className="reading-rail mt-4 text-lg leading-8 text-neutral-300">
           A language model often has several good words to choose from. A watermark uses a secret key to tilt those choices, a little at a time.
-          You can't see it. Someone with the key can measure it.
+          Readers can't see the mark, but anyone with the key can measure it.
         </p>
       </section>
 
@@ -174,7 +174,7 @@ export function Home() {
         <SectionTitle title="Start with one word" sub="A model writes one word at a time, and it often has no single best one. See what happens when a key joins the dice." />
         <OneWord />
         <p className="reading-rail mt-4 leading-7 text-neutral-300">
-          One word proves nothing, because any of them could have come from plain dice. A long text holds hundreds of these choices. If they lean the
+          One word isn't enough to tell, because plain dice could have picked it too. A long text holds hundreds of these choices. If they lean the
           key's way far more often than luck would, the text was probably written with that key.
         </p>
         <p className="reading-rail mt-2 text-xs leading-5 text-neutral-400">
@@ -226,14 +226,14 @@ export function Home() {
           ))}
         </dl>
         <p className="reading-rail mt-5 leading-7 text-neutral-400">
-          Those are measured on this site's model. Stories leave room to choose, and a quotation leaves none. See{" "}
+          Those are measured on this site's model. The model has many ways to word a story and only one way to repeat a quotation. See{" "}
           <Link className="text-emerald-300 underline decoration-emerald-300/40 underline-offset-4 hover:text-emerald-200" to="/scenarios">every kind of text</Link>, or{" "}
           <Link className="text-emerald-300 underline decoration-emerald-300/40 underline-offset-4 hover:text-emerald-200" to="/detect">try to break the watermark yourself</Link>.
         </p>
       </section>
 
       <section className="mb-12" id="why">
-        <SectionTitle title="Why watermark at all?" sub="Different people want it for different reasons, and it serves some of them better than others." />
+        <SectionTitle title="Why watermark at all?" sub="Who wants text to be marked, and how much a watermark helps them." />
         <dl className="grid gap-x-10 gap-y-6 sm:grid-cols-2">
           {REASONS.map((reason) => (
             <div key={reason.title}>

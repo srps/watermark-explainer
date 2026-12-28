@@ -19,7 +19,7 @@ export function Scenarios() {
     <div>
       <SectionTitle
         level={1}
-        sub="The watermark can only tilt a choice the model really has. Stories leave many choices open. Quotations leave none. Pick a kind of text to see it written both ways."
+        sub="The watermark can only tilt a choice the model really has. That happens often in a story and almost never in a quotation. Pick a kind of text to see it written both ways."
         title="Where the watermark shows up"
       />
 

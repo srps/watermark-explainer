@@ -86,8 +86,8 @@ For each token:
    categorical sampler. The UI displays both the model and sampled
    probabilities and marks the selected row.
 
-Detection uses only token IDs, the key, g-values, and masks—never the model or
-generation logits. It computes a weighted mean (layer weights proportional to
+Detection uses only token IDs, the key, g-values, and masks. It never uses
+the model or generation logits. It computes a weighted mean (layer weights proportional to
 the reference detector's 10-to-1 schedule) and a one-sided keyed-coin z statistic under the
 independent keyed-coin null. The normal-approximation p-value and the displayed
 verdict are derived from that same statistic: `p <= .01` is "likely" and
@@ -140,7 +140,7 @@ metadata. A byte-preserving copy or paste does not by itself remove a
 SynthID-style signal because the ordinary token sequence remains. Formatting,
 normalization, or platform transforms can matter when they change whitespace,
 tokenization, or the scored sequence. Transformations that resample or replace
-words are a different matter:
+words have a larger effect:
 
 - lexical edits disrupt the edited token's g-value and subsequent context
   windows;
@@ -150,7 +150,7 @@ words are a different matter:
 - score-guided or watermark-stealing attacks can use detector or model access
   for scrubbing and, in some schemes, spoofing.
 
-“Trivial to remove” is therefore a threat-model claim, not a universal result.
+Whether the mark is “trivial to remove” therefore depends on the threat model.
 An unwatermarked LLM can make a rewrite cheap, but the attacker may lose exact
 wording, style, citations, code correctness, or factual fidelity. Strong
 paraphrases can also retain enough ngrams for detection when the passage is

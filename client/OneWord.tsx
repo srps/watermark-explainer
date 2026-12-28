@@ -68,7 +68,7 @@ export function OneWord() {
           <h3 className="text-sm font-semibold text-neutral-100">Doesn't that make the writing worse?</h3>
           <p aria-live="polite" className="mt-1 text-sm leading-6 text-neutral-400">
             {average === null
-              ? "The key knows nothing about words or quality. One key tilts towards “cute” and another towards “lazy”. Over many keys, it evens out."
+              ? "The key knows nothing about words or quality. One key tilts towards “cute” and another towards “lazy”. Averaged over many keys, each word gets back to its original odds."
               : `Averaged over ${MANY_KEYS.toLocaleString("en")} keys, the odds are ${WORDS.map((word, j) => `${word} ${Math.round(average[j] * 100)}%`).join(", ")}. That is close to where the model started, and more keys bring it closer.`}
           </p>
           {average === null ? <Button className="mt-3" onClick={() => setAverage(averageOdds(MANY_KEYS))}>Average {MANY_KEYS.toLocaleString("en")} keys</Button> : null}

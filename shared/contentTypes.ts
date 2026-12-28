@@ -27,19 +27,19 @@ export const CONTENT_TYPES: ContentType[] = [
     id: "letter",
     title: "Letter",
     prompt: "Write a short letter to my old friend Sam about moving to Lisbon.",
-    why: "Letters open with set phrases and then loosen up. The opening line carries little signal and the body carries a lot."
+    why: "Letters open with set phrases, so the first line carries little signal. The body has more ways to say things, and most of the signal is there."
   },
   {
     id: "explanation",
     title: "Explanation",
     prompt: "Explain in one paragraph why the sky is blue.",
-    why: "The facts are fixed but the wording is free, and the watermark lives in the wording. Check the science elsewhere: a model this small gets facts wrong with or without a watermark."
+    why: "There are many ways to word the same facts, and the watermark works through those word choices. Check the science elsewhere, because a model this small gets facts wrong with or without a watermark."
   },
   {
     id: "answer",
     title: "Short answer",
     prompt: "What is the capital of France? Answer in one short sentence.",
-    why: "One sentence is too little evidence, whatever the model wrote. The detector declines to judge rather than guess."
+    why: "One sentence is too little evidence, whatever the model wrote, so the detector gives no verdict."
   },
   {
     id: "code",
@@ -52,12 +52,12 @@ export const CONTENT_TYPES: ContentType[] = [
     id: "quotation",
     title: "Quotation",
     prompt: `Repeat this passage word for word: ${PASSAGE}`,
-    why: "Copying leaves no choice at all. A watermark that could mark this would have to change the quotation."
+    why: "The model has to copy each word exactly, so there is nothing to tilt. Marking this text would mean changing the quotation."
   },
   {
     id: "proofreading",
     title: "Proofreading",
     prompt: `Fix the spelling and return only the corrected text: ${DRAFT}`,
-    why: "The words are yours and the model mostly copies them. Text you wrote and a model only corrected does not come out marked."
+    why: "The model mostly copies your words, so there is little to tilt. Text that you wrote and a model only corrected does not come out marked."
   }
 ];

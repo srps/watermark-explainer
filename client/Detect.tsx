@@ -137,10 +137,10 @@ export function Detect() {
 
       <div className="mt-8 grid gap-x-10 gap-y-6 sm:grid-cols-2">
         <div>
-          <h2 className="text-sm font-semibold text-neutral-100">What a hit doesn't prove</h2>
+          <h2 className="text-sm font-semibold text-neutral-100">What a hit tells you</h2>
           <p className="mt-1 text-sm leading-6 text-neutral-400">
-            A hit says that a model holding this key probably chose these words. It does not say who asked for them or who edited them. A miss never
-            proves that a person wrote the text.
+            A hit says that a model holding this key probably chose these words. It does not say who asked for them or who edited them. If there is
+            no hit, a model may still have written the text.
           </p>
         </div>
         <div>
