@@ -4,6 +4,7 @@ import type { ComponentChildren } from "preact";
 import { Link } from "./router";
 import { formatProbability } from "./readings";
 import { Card, SectionTitle } from "./ui";
+import { OneWord } from "./OneWord";
 import { WritingDemo } from "./WritingDemo";
 import { CONTENT_TYPES } from "../shared/contentTypes";
 import measured from "../shared/measured.json";
@@ -15,6 +16,13 @@ const FACTS = [
   { icon: "key", title: "Verification needs a matching detector", body: "This demo recomputes every ngram's g-values with the key. A deployed system can instead keep its detector private, expose it through an API, or publish it." },
   { icon: "random", title: "Sampling stays probabilistic", body: "The 30 layers change the probabilities, then sampling proceeds as usual. A token whose odds fell can still win the draw." },
   { icon: "no-identity", title: "No identity in the signal", body: "The watermark signal itself does not encode a user, organization, or chat. Separate service logs or file metadata can still carry identifying information." }
+];
+
+const REASONS = [
+  { title: "The law asks for it", body: "Since August 2026, the EU's AI Act has required AI-made text to carry a mark that machines can detect. Anthropic gives this as its reason, and it marks Claude's text everywhere, not only in the EU." },
+  { title: "Readers want to know", body: "Teachers, editors, and courts all have reasons to ask where a text came from. A hit is a useful clue. A miss settles nothing, because a rewrite can remove the mark and other models may not carry one." },
+  { title: "AI companies want to know too", body: "Models trained over and over on AI-made text can get worse. A mark could help a company spot its own output before training on it. We know of no company that says it uses its text watermark this way." },
+  { title: "Is there another way?", body: "A company could keep a copy of everything its model writes and search it. In one study that caught 80% to 97% of paraphrased texts, with one false alarm in a hundred. The price is storing everyone's text, which a watermark avoids." }
 ];
 
 /** Fact icons: one drawn stroke family in the site's signal color, no emoji. */
@@ -160,13 +168,25 @@ export function Home() {
           A language model often has several good words to choose from. A watermark uses a secret key to tilt those choices, a little at a time.
           You can't see it. Someone with the key can measure it.
         </p>
-        <p className="reading-rail mt-3 leading-7 text-neutral-400">
-          Below, a real model writes the same prompt twice with the same dice, once with the watermark and once without. Words in amber are the
-          ones the watermark changed.
+      </section>
+
+      <section className="mb-14">
+        <SectionTitle title="Start with one word" sub="A model writes one word at a time, and it often has no single best one. See what happens when a key joins the dice." />
+        <OneWord />
+        <p className="reading-rail mt-4 leading-7 text-neutral-300">
+          One word proves nothing, because any of them could have come from plain dice. A long text holds hundreds of these choices. If they lean the
+          key's way far more often than luck would, the text was probably written with that key.
+        </p>
+        <p className="reading-rail mt-2 text-xs leading-5 text-neutral-400">
+          The sentence and its starting odds are made up. The tilt is the real SynthID-Text calculation.
         </p>
       </section>
 
       <section className="mb-14 scroll-mt-28" id="live-demo">
+        <SectionTitle
+          title="Now a whole text"
+          sub="A real model writes the same prompt twice with the same dice, once with the watermark and once without. Words in amber are the ones the watermark changed."
+        />
         <WritingDemo types={DEMO_TYPES} />
         <p className="reading-rail mt-4 text-xs leading-5 text-neutral-400">
           The watermark is the published SynthID-Text method that Claude's watermark is a version of, checked against Google DeepMind's reference
@@ -209,6 +229,22 @@ export function Home() {
           Those are measured on this site's model. Stories leave room to choose, and a quotation leaves none. See{" "}
           <Link className="text-emerald-300 underline decoration-emerald-300/40 underline-offset-4 hover:text-emerald-200" to="/scenarios">every kind of text</Link>, or{" "}
           <Link className="text-emerald-300 underline decoration-emerald-300/40 underline-offset-4 hover:text-emerald-200" to="/detect">try to break the watermark yourself</Link>.
+        </p>
+      </section>
+
+      <section className="mb-12" id="why">
+        <SectionTitle title="Why watermark at all?" sub="Different people want it for different reasons, and it serves some of them better than others." />
+        <dl className="grid gap-x-10 gap-y-6 sm:grid-cols-2">
+          {REASONS.map((reason) => (
+            <div key={reason.title}>
+              <dt className="text-base font-semibold text-neutral-100">{reason.title}</dt>
+              <dd className="mt-1 text-sm leading-6 text-neutral-400">{reason.body}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="reading-rail mt-5 text-sm leading-6 text-neutral-400">
+          The law, the studies, and Anthropic's own account are on{" "}
+          <Link className="text-emerald-300 underline decoration-emerald-300/40 underline-offset-4 hover:text-emerald-200" to="/limits">Limits & sources</Link>.
         </p>
       </section>
 

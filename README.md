@@ -8,7 +8,8 @@ outputs* (Nature, 2024).
 
 ## What it shows
 
-- **How it works** (`/`): the model writes one prompt twice from the same dice,
+- **How it works** (`/`): one word picked by dice, then by a key the reader can
+  flip. Then the model writes one prompt twice from the same dice,
   with and without the watermark. The page rings every word the watermark
   changed, plots the detector's score after each token, and takes any choice
   apart round by round.
