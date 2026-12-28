@@ -29,7 +29,7 @@ export function OneWord() {
         </p>
 
         <div aria-label="How the word is picked" className="mt-5 flex flex-wrap gap-2" role="group">
-          <Button aria-pressed={key === null} className="aria-pressed:border-sky-500/70 aria-pressed:text-sky-200" onClick={() => use(null)} tone="choice">Ordinary dice</Button>
+          <Button aria-pressed={key === null} className="aria-pressed:border-sky-500/70 aria-pressed:text-sky-200" onClick={() => use(null)} tone="choice">No key</Button>
           {KEYS.map((k) => (
             <Button aria-pressed={key === k} className="aria-pressed:border-emerald-500/70 aria-pressed:text-emerald-200" key={k} onClick={() => use(k)} tone="choice">Key “{k}”</Button>
           ))}
@@ -37,8 +37,8 @@ export function OneWord() {
 
         <p className="mt-4 min-h-18 text-sm leading-6 text-neutral-300">
           {key === null
-            ? "All three words fit, so an ordinary model rolls dice weighted by its odds. Roll a few times and the word changes."
-            : `This key and the words before the gap tilt the odds towards “${favorite}”. The tilt is the same every time, so anyone holding the key can work out which word it favored.`}
+            ? "All three words fit. Without a key, the model rolls dice weighted by its own odds. Roll a few times and the word changes."
+            : `With this key and the words before the gap, “${favorite}” gets the highest odds. The calculation gives the same result every time, so anyone with the key can repeat it.`}
         </p>
         <Button className="mt-3" icon="replay" onClick={() => use(key)}>Roll again</Button>
       </div>
@@ -62,14 +62,14 @@ export function OneWord() {
             </div>
           ))}
         </div>
-        <p className="mt-3 text-xs leading-5 text-neutral-400">The white tick is where the model started.</p>
+        <p className="mt-3 text-xs leading-5 text-neutral-400">The white tick marks the model's own odds.</p>
 
         <div className="mt-5 border-t border-neutral-800 pt-4">
-          <h3 className="text-sm font-semibold text-neutral-100">Doesn't that make the writing worse?</h3>
+          <h3 className="text-sm font-semibold text-neutral-100">Effect on the writing</h3>
           <p aria-live="polite" className="mt-1 text-sm leading-6 text-neutral-400">
             {average === null
-              ? "The key knows nothing about words or quality. One key tilts towards “cute” and another towards “lazy”. Averaged over many keys, each word gets back to its original odds."
-              : `Averaged over ${MANY_KEYS.toLocaleString("en")} keys, the odds are ${WORDS.map((word, j) => `${word} ${Math.round(average[j] * 100)}%`).join(", ")}. That is close to where the model started, and more keys bring it closer.`}
+              ? "The key has no information about meaning or quality. One key favors “cute” and another favors “lazy”. Averaged over many keys, each word has its original odds."
+              : `Averaged over ${MANY_KEYS.toLocaleString("en")} keys, the odds are ${WORDS.map((word, j) => `${word} ${Math.round(average[j] * 100)}%`).join(", ")}. That is close to the model's own odds, and averaging more keys gets closer.`}
           </p>
           {average === null ? <Button className="mt-3" onClick={() => setAverage(averageOdds(MANY_KEYS))}>Average {MANY_KEYS.toLocaleString("en")} keys</Button> : null}
         </div>

@@ -78,7 +78,7 @@ export function Detect() {
     <div>
       <SectionTitle
         level={1}
-        sub="Give it a text and a key. It never sees the model, the prompt, or the odds. The detector runs in your browser."
+        sub="Paste a text and enter a key. The detector does not use the model, the prompt, or the odds, and it runs in your browser."
         title="Run the detector"
       />
       {error ? <p className="mb-4 text-sm text-amber-300" role="alert">{error}</p> : null}
@@ -104,13 +104,13 @@ export function Detect() {
             <Button onClick={() => setKey(key === DEFAULT_KEY ? "some-other-key" : DEFAULT_KEY)} tone="quiet">{key === DEFAULT_KEY ? "Try a wrong key" : "Back to the demo key"}</Button>
           </div>
 
-          <h2 className="mt-6 text-base font-semibold text-neutral-100">Try to break it</h2>
+          <h2 className="mt-6 text-base font-semibold text-neutral-100">Edit the text</h2>
           <DamageSlider label="Words swapped" onChange={(swapped) => setEdits({ ...edits, swapped })} value={edits.swapped} />
           <DamageSlider label="Cut from the start" onChange={(cutStart) => setEdits({ ...edits, cutStart })} value={edits.cutStart} />
           <DamageSlider label="Cut from the end" onChange={(cutEnd) => setEdits({ ...edits, cutEnd })} value={edits.cutEnd} />
           <p className="mt-2 text-xs leading-5 text-neutral-400">
-            Cutting the start shows that the detector doesn't need what came before, your prompt included. The score mostly drops because there is less
-            text to count.
+            The detector works without the beginning of the text and without your prompt. After a cut, the score falls mostly because there is less text
+            to count.
           </p>
           <Rewrite onText={use} text={text} tokenizer={tokenizer} />
         </Card>
@@ -137,10 +137,10 @@ export function Detect() {
 
       <div className="mt-8 grid gap-x-10 gap-y-6 sm:grid-cols-2">
         <div>
-          <h2 className="text-sm font-semibold text-neutral-100">What a hit tells you</h2>
+          <h2 className="text-sm font-semibold text-neutral-100">What a positive result means</h2>
           <p className="mt-1 text-sm leading-6 text-neutral-400">
-            A hit says that a model holding this key probably chose these words. It does not say who asked for them or who edited them. If there is
-            no hit, a model may still have written the text.
+            A model using this key probably chose these words. The result does not show who asked for them or who edited them. After a negative
+            result, a model may still have written the text.
           </p>
         </div>
         <div>

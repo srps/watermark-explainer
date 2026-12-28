@@ -1,7 +1,8 @@
 // Limits, removal attacks, and an annotated source guide.
 
 import { Link } from "./router";
-import { Badge, Card, ExternalLink, SectionTitle } from "./ui";
+import { QualityClaim } from "./QualityClaim";
+import { Badge, Card, Disclosure, ExternalLink, SectionTitle } from "./ui";
 
 type Tone = "green" | "amber" | "neutral" | "blue" | "red";
 
@@ -13,18 +14,18 @@ interface Source { id: string; kind: "primary research" | "reference code" | "su
 const LINK_CLASS = "text-emerald-300 underline decoration-emerald-300/40 underline-offset-4 hover:text-emerald-200";
 
 const LIMITS: Limit[] = [
-  { q: "Doesn't the detector need my prompt?", a: "No. It needs the text, the key, and the tokenizer. On this site, the mark on each token depends on the key and the four tokens before it, and those are in the text itself. So a passage copied from the middle of a long chat can still be checked, except for its first four tokens. The prompt does shape how many real choices the model had, and so how strong the mark is, but the detector never has to know it. To see this, cut the beginning off the story on the Detect page.", tag: "text + key", tone: "green" },
+  { q: "Does the detector need my prompt?", a: "No. It needs the text, the key, and the tokenizer. On this site, the mark on each token depends on the key and the four tokens before it, and those are in the text itself. So a passage copied from the middle of a long chat can still be checked, except for its first four tokens. The prompt affects how many words the model could choose from, and so how strong the mark is, but the detector does not use it. You can test this on the Detect page by cutting the beginning off the story.", tag: "text + key", tone: "green" },
   { q: "Can the watermark identify the user who generated the text?", a: "No. Nothing in the watermark signal encodes a user, organization, prompt, or chat. A positive score means that the text fits a particular watermark configuration. It can't point to a person, a conversation, or an exact model.", tag: "no identity", tone: "green" },
   { q: "Does a watermark prove a human didn't write the text?", a: "No. It can't separate wholly model-written text from model-assisted editing, and text without a mark may still be AI-made. Use the score together with other evidence of where the text came from.", tag: "limited proof", tone: "amber" },
   { q: "Can it tell whether a different AI wrote the text?", a: "No. Another provider may use a different key, configuration, tokenizer, or method entirely. A detector only tests the key and configuration it knows.", tag: "key-specific", tone: "amber" },
   { q: "Why does detection fail on short text?", a: "Short passages supply fewer eligible ngrams. Low-entropy passages may supply plenty of ngrams but less opportunity for the sampler to carry a strong signal. This demo abstains below 12 scored ngrams; production thresholds are calibrated by length and false-positive tolerance.", tag: "length matters", tone: "amber" },
   { q: "Does non-distortion mean every response is unchanged?", a: "No. The guarantee is an expectation over watermark randomness for a fixed model context. Fix one keyed pseudorandom draw and the odds can shift a lot, so an individual response can differ from its unwatermarked counterpart.", tag: "marginal guarantee", tone: "amber" },
-  { q: "Can someone edit the watermark away?", a: "Often, yes. Byte-preserving copy or paste usually keeps it, while formatting that changes whitespace or tokenization can alter the signal. Replacing words, cropping, mixing, paraphrasing, and translating all tend to weaken detection; a full unwatermarked rewrite is the most direct attack.", tag: "editable signal", tone: "red" },
+  { q: "Can someone edit the watermark away?", a: "Often. Byte-preserving copy or paste usually keeps it, while formatting that changes whitespace or tokenization can alter the signal. Replacing words, cropping, mixing, paraphrasing, and translating all tend to weaken detection; a full unwatermarked rewrite is the most direct attack.", tag: "editable signal", tone: "red" },
   { q: "Does watermarking slow the model down or cost more?", a: "The published SynthID work reports negligible serving overhead and no extra output tokens. The exact overhead depends on the production implementation and decoding stack.", tag: "low overhead", tone: "green" },
   { q: "What happens with speculative decoding?", a: "It has to integrate with the watermark-aware target sampler. Naively accepting draft tokens from an unwatermarked distribution weakens the signal. The SynthID paper describes exact constructions with different speed-detectability tradeoffs.", tag: "speed or signal", tone: "blue" },
   { q: "What about images and files?", a: "They use a different system, called C2PA. It binds signed provenance data to an asset; a normal file copy can preserve it, while workflows that remove metadata or create a new derivative may not. SynthID-Text instead changes token choices: byte-preserving copy/paste usually preserves the signal, while rewriting can weaken or erase it.", tag: "text vs. files", tone: "blue" },
   { q: "Which Claude models carry the watermark?", a: "Every Claude model launched since 2 August 2026, plus earlier ones that Anthropic has been adding since. As of December 2026 the published list reaches back to Opus 4.5, Sonnet 4.5, and Haiku 4.5, and includes Opus 3. On six older models, including Opus 4.6 and Sonnet 4.6, a request that changes temperature, top_p, or top_k may come back unmarked.", tag: "as of Dec 2026", tone: "blue" },
-  { q: "Can I check a text for Claude's watermark?", a: "Probably not yet. Anthropic's detection API is in private preview for groups such as regulators, media, fact-checkers, and researchers, and for some enterprises. The public Claude Content Checker reads signed metadata in files and does not check text. This site's detector only knows this site's keys.", tag: "private preview", tone: "amber" },
+  { q: "Can I check a text for Claude's watermark?", a: "Most people can't yet. Anthropic's detection API is in private preview for groups such as regulators, media, fact-checkers, and researchers, and for some enterprises. The public Claude Content Checker reads signed metadata in files and does not check text. This site's detector only knows this site's keys.", tag: "private preview", tone: "amber" },
   { q: "Is this the same as general AI-detection software?", a: "No. A classifier guesses authorship from writing patterns it learned. A watermark detector recomputes a keyed signal that was deliberately embedded. Both can fail, for different reasons and with different calibration assumptions.", tag: "not a classifier", tone: "red" }
 ];
 
@@ -33,7 +34,7 @@ const BY_TAG = (tag: string): Limit => LIMITS.find((l) => l.tag === tag)!;
 /** The limits, clustered so each group answers one kind of doubt. */
 const LIMIT_GROUPS: { label: string; items: Limit[] }[] = [
   {
-    label: "what the signal says",
+    label: "what a result means",
     items: [BY_TAG("text + key"), BY_TAG("no identity"), BY_TAG("key-specific"), BY_TAG("not a classifier")]
   },
   {
@@ -45,11 +46,11 @@ const LIMIT_GROUPS: { label: string; items: Limit[] }[] = [
     items: [BY_TAG("low overhead"), BY_TAG("speed or signal"), BY_TAG("text vs. files")]
   },
   {
-    label: "where Claude's watermark stands",
+    label: "Claude's watermark",
     items: [BY_TAG("as of Dec 2026"), BY_TAG("private preview")]
   },
   {
-    label: "how fragile it is",
+    label: "editing",
     items: [BY_TAG("editable signal")]
   }
 ];
@@ -66,10 +67,10 @@ const ATTACKS: Attack[] = [
 ];
 
 const APPROACHES: Approach[] = [
-  { name: "Green-list biasing", tag: "verify it yourself", tone: "green", body: "A hash of the previous tokens and a secret key split the vocabulary into a green list and a red list, and generation nudges probability toward the green tokens. Detection is an open z-test that ships inside Hugging Face transformers: anyone can watermark their own model and check text on their own computer.", status: "Kirchenbauer et al., ICML 2023. Ancestor of the deployed schemes; the bias trades quality against detectability, and paraphrasing still weakens it." },
+  { name: "Green-list biasing", tag: "open detector", tone: "green", body: "A hash of the previous tokens and a secret key split the vocabulary into a green list and a red list, and generation nudges probability toward the green tokens. Detection is an open z-test that ships inside Hugging Face transformers: anyone can watermark their own model and check text on their own computer.", status: "Kirchenbauer et al., ICML 2023. Ancestor of the deployed schemes; the bias trades quality against detectability, and paraphrasing still weakens it." },
   { name: "SynthID-Text, open-sourced", tag: "open code, deployment-specific access", tone: "blue", body: "The same family Claude's watermark comes from. Google publishes the marking and detector-training code, and it runs in transformers, so the pipeline is inspectable and reproducible for configurations you control. Verification access for a production model is a separate deployment choice: the provider can keep a detector private, expose an API, or publish it.", status: "Deployed across Gemini's consumer apps since 2024; code and Nature paper public. Production keys and detector access are provider-specific." },
   { name: "Keyed pseudorandom choice", tag: "quality first", tone: "blue", body: "An influential 2022 proposal. A secret-keyed pseudorandom function tilts which token the model picks, in a way designed to preserve the output distribution. Its author developed it at OpenAI, which did not ship it. The watermark OpenAI uses today, textGrain, is a later design.", status: "Aaronson, 2022. Described in a blog post and talks; never published as a paper or deployed." },
-  { name: "textGrain, OpenAI's watermark", tag: "deployed in the EU", tone: "blue", body: "One word rarely has a rival with the same odds, so textGrain makes rivals by grouping. The key and the preceding words sort the vocabulary into blocks, and each block's odds are the sum of its words' odds. The key then tilts which block is picked. Inside the block, words keep their relative odds. Averaged over keys, every word keeps the odds the model gave it. The detector rebuilds the blocks from the text and the key, without the model.", status: "Li et al., OpenAI, Penn and Yale, 2026. On eligible ChatGPT and Codex text in the EU since 2 December 2026; opt-in for API customers. Code is public, but detector access is limited to approved groups." },
+  { name: "textGrain, OpenAI's watermark", tag: "deployed in the EU", tone: "blue", body: "Two words rarely have the same odds, so textGrain works with groups of words. The key and the preceding words sort the vocabulary into blocks, and each block's odds are the sum of its words' odds. The key then changes the odds of each block. Inside the block, words keep their relative odds. Averaged over keys, every word keeps the odds the model gave it. The detector rebuilds the blocks from the text and the key, without the model.", status: "Li et al., OpenAI, Penn and Yale, 2026. On eligible ChatGPT and Codex text in the EU since 2 December 2026; opt-in for API customers. Code is public, but detector access is limited to approved groups." },
   { name: "Distortion-free & undetectable", tag: "stronger guarantee", tone: "blue", body: "These designs give stronger guarantees. Keyed pseudorandom-sequence schemes preserve the model's sequence distribution, while cryptographic \u201cundetectable\u201d watermarks are computationally indistinguishable from normal text to anyone without the key. Pseudorandom error-correcting codes add robustness to a bounded rate of edits.", status: "Kuditipudi et al., TMLR 2024; Christ, Gunn & Zamir, COLT 2024; Christ & Gunn, CRYPTO 2024. Detection still needs the key; none deployed. A November 2026 preprint tests one of these codes at practical sizes and finds a way to spot it without the key." },
   { name: "Semantically robust marking", tag: "survives some rewrites", tone: "green", body: "SIR derives a context-dependent vocabulary partition from semantic embeddings of the preceding text, using a trained watermark model. Its experiments report improved detection after synonym substitution and paraphrasing compared with token-surface baselines. These are test results, so a given rewrite or translation may still remove the mark. The encoder and learned partition introduce scheme-specific quality and compute trade-offs.", status: "Liu et al., ICLR 2024. Academic; reported trade-offs depend on the model, attacks, and detector settings." },
   { name: "Publicly detectable watermarking", tag: "anyone can verify", tone: "green", body: "These cryptographic designs have a detector with no secret in it. Anyone can run it, much like checking a digital signature, and forging a mark is provably hard. That is stronger than merely publishing a trained detector for a secret-key scheme, because verification does not depend on a hidden detection authority.", status: "Fairoze et al., CIC 2024, and related cryptographic work. The sources listed here describe a research implementation, and none shows wide use in production. Milis et al. (October 2026) suggest a compromise: publish one key, keep a second private, and catch tampering by comparing the two." }
@@ -124,7 +125,7 @@ const SOURCE_KIND_LABELS: { kind: Source["kind"]; label: string }[] = [
 export function Limits() {
   return (
     <div>
-      <SectionTitle kicker="limitations & scope" level={1} title="What it can and can't do" sub="A hit is evidence that the text matches a particular watermark configuration at a chosen threshold. It can't identify a user or settle who wrote the text. Text without a hit may still be AI-made." />
+      <SectionTitle level={1} title="Limits of the watermark" sub="A hit is evidence that the text matches a particular watermark configuration at a chosen threshold. It can't identify a user or show who wrote the text. Text without a hit may still be AI-made." />
 
       <div className="space-y-10">
         {LIMIT_GROUPS.map((group) => (
@@ -132,30 +133,34 @@ export function Limits() {
             <h2 className="mb-3 text-xs font-semibold uppercase tracking-[0.15em] text-neutral-300">{group.label}</h2>
             <div className="space-y-3">
               {group.items.map((l) => (
-                <Card className="p-4" key={l.q}>
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <p className="reading-rail text-sm font-semibold leading-6">{l.q}</p>
-                    <Badge tone={l.tone}>{l.tag}</Badge>
-                  </div>
-                  <p className="reading-rail mt-2 text-xs leading-5 text-neutral-400">{l.a}</p>
-                </Card>
+                <Disclosure badge={<Badge tone={l.tone}>{l.tag}</Badge>} key={l.q} title={l.q}>
+                  <p className="reading-rail text-sm leading-6 text-neutral-400">{l.a}</p>
+                </Disclosure>
               ))}
             </div>
           </section>
         ))}
       </div>
 
+      <section className="mt-14 scroll-mt-28" id="quality">
+        <SectionTitle
+          title="What the non-distortion guarantee covers"
+          sub="The odds of a single word can change a lot. Averaged over many keys, every word has the odds the model gave it."
+        />
+        <QualityClaim />
+        <p className="reading-rail mt-3 text-xs leading-5 text-neutral-400">
+          The guarantee does not say whether readers notice a difference. DeepMind tested that with nearly 20 million Gemini responses, human
+          comparisons, and benchmarks. Anthropic ran its own internal evaluation.
+        </p>
+      </section>
+
       <section className="mt-14" id="removal">
-        <SectionTitle kicker="removal & evasion" title="Can you remove it?" sub="Someone with access to any unwatermarked model can rewrite a passage cheaply. Removing the watermark while keeping the wording, meaning, and quality the same is much harder." />
+        <SectionTitle title="Removing the watermark" sub="Someone with access to any unwatermarked model can rewrite a passage cheaply. Removing the watermark while keeping the wording, meaning, and quality the same is much harder." />
 
         <div className="mt-6 grid gap-3 md:hidden">
           {ATTACKS.map((attack) => (
-            <article className="border border-neutral-800 bg-neutral-950 p-4" key={attack.name}>
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <h3 className="text-sm font-semibold text-neutral-200">{attack.name}</h3>
-                <Badge tone={attack.tone}>{attack.effect}</Badge>
-              </div>
-              <dl className="mt-3 grid grid-cols-[4rem_1fr] gap-x-3 gap-y-2 text-xs leading-5">
+            <Disclosure badge={<Badge tone={attack.tone}>{attack.effect}</Badge>} heading key={attack.name} title={attack.name}>
+              <dl className="grid grid-cols-[4rem_1fr] gap-x-3 gap-y-2 text-xs leading-5">
                 <dt className="text-neutral-500">effort</dt>
                 <dd className="text-neutral-300">{attack.effort}</dd>
                 <dt className="text-neutral-500">why</dt>
@@ -165,7 +170,7 @@ export function Limits() {
                 <dt className="text-neutral-500">evidence</dt>
                 <dd className="font-mono text-[11px] text-neutral-400">{attack.evidence}</dd>
               </dl>
-            </article>
+            </Disclosure>
           ))}
         </div>
 
@@ -201,36 +206,32 @@ export function Limits() {
 
         <div className="mt-6 grid gap-4 lg:grid-cols-[1.25fr_.75fr]">
           <div className="border border-amber-500/30 bg-amber-500/5 p-4">
-            <p className="text-sm font-semibold text-amber-300">What the research shows</p>
+            <p className="text-sm font-semibold text-amber-300">Research on removal</p>
             <p className="mt-2 text-sm leading-6 text-neutral-300">Whether removal is "trivial" depends on what the attacker needs to keep. A rewrite can be fast and cheap, but it may lose exact wording, style, citations, working code, or factual accuracy. The 2026 survey names sensitivity to later rewriting and conversion as a recurring weakness of these schemes; SynthID-specific work reports substantial degradation under meaning-preserving attacks; other experiments show long paraphrases can still leak enough ngrams to detect. So evasion is often cheap, but none of the studies listed here shows that it always works.</p>
             <p className="mt-3 text-xs leading-5 text-neutral-400">Compare <EvidenceLink href="https://arxiv.org/abs/2508.20228">SynthID-specific robustness results</EvidenceLink>, the broader <EvidenceLink href="https://arxiv.org/abs/2411.13425">WaterPark benchmark</EvidenceLink>, and the <EvidenceLink href="https://arxiv.org/abs/2306.04634">long-text paraphrase experiments</EvidenceLink>.</p>
           </div>
           <Card className="p-4">
-            <p className="text-sm font-semibold">See the failure modes</p>
-            <p className="mt-2 text-xs leading-5 text-neutral-400">On the Detect page you can swap words, crop the text, try a wrong key, or have the model rewrite the passage, and watch the score respond.</p>
+            <p className="text-sm font-semibold">Test it yourself</p>
+            <p className="mt-2 text-xs leading-5 text-neutral-400">On the Detect page you can swap words, crop the text, try a wrong key, or have the model rewrite the passage, and see how the score changes.</p>
             <Link className="mt-4 inline-flex border border-emerald-500/50 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/15" to="/detect">Open the Detect page →</Link>
           </Card>
         </div>
 
-        <div className="mt-5 border border-sky-500/30 bg-sky-500/5 px-4 py-4"><p className="text-sm font-semibold text-sky-300">If you're deploying one</p><p className="reading-rail mt-1 text-sm leading-6 text-sky-100/85">Use a watermark together with other evidence of where a text came from. Limit how often people can query the detector, rotate keys, set a minimum text length, and give people a way to appeal. Think about how detailed the scores should be, because attackers can use a detailed score to remove or forge the mark.</p></div>
+        <div className="mt-5 border border-sky-500/30 bg-sky-500/5 px-4 py-4"><p className="text-sm font-semibold text-sky-300">Advice for deployment</p><p className="reading-rail mt-1 text-sm leading-6 text-sky-100/85">Use a watermark together with other evidence of where a text came from. Limit how often people can query the detector, rotate keys, set a minimum text length, and give people a way to appeal. Think about how detailed the scores should be, because attackers can use a detailed score to remove or forge the mark.</p></div>
         <p className="reading-rail mt-4 border-l-2 border-amber-500/50 pl-3 text-xs leading-5 text-neutral-400">
           Demo scope: the probability update is cross-checked against the published SynthID reference, and the text comes from a real but very small language model. The string-key adapter and detector thresholds are educational stand-ins. The attack behavior shown here should not be read as a production robustness measurement.
         </p>
       </section>
 
       <section className="mt-14" id="approaches">
-        <SectionTitle kicker="alternative approaches" title="Other ways to mark the text" sub="Claude's watermark is one of many designs. They differ in who can verify the mark, how much rewriting it survives, and how exactly it preserves quality. None of the sources below describes a production system that is best at all three." />
+        <SectionTitle title="Other watermark designs" sub="Claude's watermark is one of many designs. They differ in who can verify the mark, how much rewriting it survives, and how exactly it preserves quality. None of the sources below describes a production system that is best at all three." />
 
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid items-start gap-3 md:grid-cols-2">
           {APPROACHES.map((a) => (
-            <Card className="p-4" key={a.name}>
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <p className="text-sm font-semibold leading-6">{a.name}</p>
-                <Badge tone={a.tone}>{a.tag}</Badge>
-              </div>
-              <p className="mt-2 text-xs leading-5 text-neutral-400">{a.body}</p>
+            <Disclosure badge={<Badge tone={a.tone}>{a.tag}</Badge>} heading key={a.name} title={a.name}>
+              <p className="text-sm leading-6 text-neutral-400">{a.body}</p>
               <p className="mt-2 font-mono text-[11px] leading-4 text-neutral-400">{a.status}</p>
-            </Card>
+            </Disclosure>
           ))}
         </div>
 
@@ -245,7 +246,7 @@ export function Limits() {
       </section>
 
       <div className="mt-14" id="sources">
-        <SectionTitle kicker="annotated sources" title="Where the claims come from" sub="Research and reference code back the technical claims; vendor pages document product behavior; commentary gives explanations and opinions without experiments of its own. Sources are grouped by type and keep their original numbers." />
+        <SectionTitle title="Sources" sub="Research and reference code back the technical claims; vendor pages document product behavior; commentary gives explanations and opinions without experiments of its own. Sources are grouped by type and keep their original numbers." />
         <div className="space-y-8">
           {SOURCE_KIND_LABELS.map(({ kind, label }) => {
             const entries = SOURCES.map((s, i) => ({ s, n: i + 1 })).filter(({ s }) => s.kind === kind);

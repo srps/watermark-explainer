@@ -21,7 +21,7 @@ export const CONTENT_TYPES: ContentType[] = [
     id: "story",
     title: "Story",
     prompt: "Write a very short story about a lighthouse keeper.",
-    why: "Almost any word could come next, so nearly every step gives the watermark real odds to tilt. A paragraph is usually enough for a confident verdict."
+    why: "At most steps many different words could come next, so the watermark has many odds to change. A paragraph is usually enough for a clear result."
   },
   {
     id: "letter",
@@ -33,7 +33,7 @@ export const CONTENT_TYPES: ContentType[] = [
     id: "explanation",
     title: "Explanation",
     prompt: "Explain in one paragraph why the sky is blue.",
-    why: "There are many ways to word the same facts, and the watermark works through those word choices. Check the science elsewhere, because a model this small gets facts wrong with or without a watermark."
+    why: "The same facts can be worded in many ways, so the watermark has choices to change. Check the science elsewhere, because a model this small gets facts wrong with or without a watermark."
   },
   {
     id: "answer",
@@ -45,19 +45,19 @@ export const CONTENT_TYPES: ContentType[] = [
     id: "code",
     title: "Code",
     prompt: "Write a Python function that checks if a number is prime.",
-    why: "Syntax and convention leave one sensible next token most of the time. The watermark runs at every eligible step and finds almost nothing to move.",
+    why: "Syntax and convention usually leave one likely next token. The watermark runs at every eligible step but rarely changes the pick.",
     mono: true
   },
   {
     id: "quotation",
     title: "Quotation",
     prompt: `Repeat this passage word for word: ${PASSAGE}`,
-    why: "The model has to copy each word exactly, so there is nothing to tilt. Marking this text would mean changing the quotation."
+    why: "The model has to copy each word exactly, so the watermark has no odds to change. A marked version would no longer be an exact quotation."
   },
   {
     id: "proofreading",
     title: "Proofreading",
     prompt: `Fix the spelling and return only the corrected text: ${DRAFT}`,
-    why: "The model mostly copies your words, so there is little to tilt. Text that you wrote and a model only corrected does not come out marked."
+    why: "The model mostly copies your words, so the watermark changes very little. Text that you wrote and a model only corrected does not come out marked."
   }
 ];

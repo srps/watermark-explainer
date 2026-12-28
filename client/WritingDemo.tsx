@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { ContentType } from "../shared/contentTypes";
 import { evidenceCurve } from "../shared/synthid";
-import { changedByWatermark, forkIndex } from "../shared/take";
+import { changedByWatermark, clearestChange, forkIndex, forkWords, wordAt } from "../shared/take";
 import { detectTokenIds, type StepResult } from "../shared/watermark";
 import { EvidenceChart, EvidenceLegend } from "./EvidenceChart";
 import { Microscope } from "./Microscope";
@@ -123,6 +123,7 @@ export function WritingDemo({ types }: { types: ContentType[] }) {
           <Button aria-pressed={tab === run} className="aria-pressed:border-neutral-400 aria-pressed:text-neutral-100" key={run} onClick={() => setTab(run)} tone="choice">{RUN_TITLES[run]}</Button>
         ))}
       </div>
+      <ColorKey />
       <div className="grid grid-cols-[minmax(0,1fr)] md:grid-cols-2 md:divide-x md:divide-neutral-800">
         {(["marked", "plain"] as const).map((run) => (
           <section aria-label={RUN_TITLES[run]} className={tab === run ? "min-w-0" : "hidden min-w-0 md:block"} key={run}>
@@ -148,7 +149,7 @@ export function WritingDemo({ types }: { types: ContentType[] }) {
 
       <div className="flex min-h-14 flex-wrap items-center gap-x-4 gap-y-2 border-t border-neutral-800 px-4 py-3 sm:px-5">
         <p className="min-w-0 flex-1 basis-72 text-sm leading-6 text-neutral-300">
-          {steps ? <Outcome fork={fork} marked={steps.marked} playing={playing} /> : null}
+          {steps ? <Outcome fork={fork} playing={playing} steps={steps} /> : null}
         </p>
         {playing ? <Button icon="finish" onClick={skip}>Skip to the end</Button> : null}
         {feed && !playing ? (
@@ -195,6 +196,7 @@ export function WritingDemo({ types }: { types: ContentType[] }) {
             key={`${inspected.run}-${inspected.index}-${inspectedStep.chosenId}-${selection !== null}`}
             marked={inspected.run === "marked"}
             step={inspectedStep}
+            word={wordAt(steps[inspected.run], inspected.index)}
           />
         </div>
       ) : null}
@@ -202,9 +204,12 @@ export function WritingDemo({ types }: { types: ContentType[] }) {
   );
 }
 
-/** Before the reader picks a word, show the most telling one: where the runs
- * split, or else the most open choice the watermark touched. */
+/** Before the reader picks a word, show one: where the runs split while the
+ * text plays, then the change that is easiest to follow, or else the most open
+ * choice the watermark touched. */
 function defaultSelection(marked: StepResult[], fork: number | null, playing: boolean): Selection | null {
+  const clearest = playing ? null : clearestChange(marked);
+  if (clearest !== null) return { run: "marked", index: clearest };
   if (fork !== null) return { run: "marked", index: fork };
   if (playing || marked.length === 0) return null;
   const openness = (s: StepResult) => (s.watermarked ? s.entropy : -1);
@@ -253,19 +258,43 @@ function EngineLine({ engine, waiting, place, onPlace, speed, error }: {
   );
 }
 
-function Outcome({ fork, marked, playing }: { fork: number | null; marked: StepResult[]; playing: boolean }) {
+/** What the colors in the texts mean. */
+function ColorKey() {
+  return (
+    <dl className="flex flex-wrap gap-x-6 gap-y-1.5 border-b border-neutral-900 px-4 py-3 text-xs leading-5 text-neutral-400 sm:px-5">
+      <div className="flex gap-2">
+        <dt className="shrink-0 self-start bg-amber-500/20 px-1 text-amber-200 underline decoration-amber-400 underline-offset-4">amber</dt>
+        <dd>The watermark changed this pick.</dd>
+      </div>
+      <div className="flex gap-2">
+        <dt className="shrink-0 self-start px-1 text-emerald-300">green</dt>
+        <dd>The key raised this pick's odds, but the dice would have chosen it anyway.</dd>
+      </div>
+      <div className="flex gap-2">
+        <dt className="shrink-0 self-start px-1 text-neutral-400">gray</dt>
+        <dd>The two texts are still the same.</dd>
+      </div>
+    </dl>
+  );
+}
+
+function Outcome({ fork, steps, playing }: { fork: number | null; steps: Record<RunName, StepResult[]>; playing: boolean }) {
+  const { marked } = steps;
   const changed = marked.filter(changedByWatermark).length;
   if (fork === null) {
     return playing
-      ? <>Same prompt, same dice. The two runs still agree.</>
-      : <>The two runs came out identical. The watermark ran, but the model left it no real choice to tilt.</>;
+      ? <>The two runs are the same so far.</>
+      : <>The two runs came out identical. The watermark was on, but it changed none of the picks.</>;
   }
-  const word = (text: string) => <strong className="text-neutral-50">“{text.trim() || "↵"}”</strong>;
-  const step = marked[fork];
+  const word = (text: string) => <strong className="text-neutral-50">“{text}”</strong>;
+  const words = forkWords(steps, fork);
   return (
     <>
-      The runs agree for {fork} tokens. Then the watermark turns {word(step.candidates[step.plainIndex].text)} into {word(step.chosenToken)} and
-      they become different texts. It changed <strong className="text-amber-300">{changed} of {marked.length}</strong> picks{playing ? " so far" : ""}.
+      {fork === 0 ? "The runs differ from the start. The" : `The runs agree for the first ${fork === 1 ? "token" : `${fork} tokens`}. Then the`}{" "}
+      {words.marked && words.plain && words.marked !== words.plain
+        ? <>watermark turns {word(words.plain)} into {word(words.marked)}</>
+        : "watermark picks different spacing or punctuation"}{" "}
+      and they become different texts. It changed <strong className="text-amber-300">{changed} of {marked.length}</strong> picks{playing ? " so far" : ""}.
     </>
   );
 }

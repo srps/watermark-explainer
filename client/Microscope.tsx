@@ -20,11 +20,13 @@ interface Props {
   /** The text just before this choice. */
   before: string;
   marked: boolean;
+  /** The whole word this choice ended up in. */
+  word: string;
   /** Play the rounds on arrival, for choices the reader picked. */
   animate: boolean;
 }
 
-export function Microscope({ step, before, marked, animate }: Props) {
+export function Microscope({ step, before, marked, word, animate }: Props) {
   const rounds = step.watermarked ? step.candidates[0].gValues.length : 0;
   const [round, setRound] = useState(animate ? 0 : rounds);
   const [running, setRunning] = useState(animate && rounds > 0 && !window.matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -61,6 +63,11 @@ export function Microscope({ step, before, marked, animate }: Props) {
     <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
       <div className="p-4 sm:p-5">
         <p className="reading-rail text-sm leading-6 text-neutral-300"><Explanation before={before} marked={marked} step={step} /></p>
+        {/^\p{L}+$/u.test(step.chosenToken.trim()) && word !== step.chosenToken.trim() ? (
+          <p className="reading-rail mt-1 text-xs leading-5 text-neutral-400">
+            “{step.chosenToken.trim()}” is part of “{word}”. The model writes in tokens, and a token can be a piece of a word.
+          </p>
+        ) : null}
         {rounds > 0 ? (
           <>
             <Trajectories color={color} highlighted={highlighted} history={history} round={round} rows={rows} />
@@ -116,7 +123,7 @@ export function Microscope({ step, before, marked, animate }: Props) {
         </div>
         {rounds > 0 ? (
           <p className="mt-4 text-xs leading-5 text-neutral-400">
-            The white tick is where the model started. The small squares are this word's 30 keyed coin flips. In each round, words that flipped
+            The white tick marks the model's own odds. The small squares are this word's 30 keyed coin flips. In each round, words that flipped
             green take probability from words that did not. Early rounds matter most, so a word can win with fewer green squares.
           </p>
         ) : null}
