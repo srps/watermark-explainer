@@ -10,7 +10,7 @@ const CHECKS = [
   ["accuracy harness", "harness.mjs"],
   ["recorded runs of the shipped model", "recorded.mjs"],
   ["live writing on the server", "server.mjs"],
-  ["textGrain vs openai/textgrain, and the Compare page's recordings", "methods.mjs"],
+  ["textGrain vs openai/textgrain, keyed draw vs vLLM, and the Compare page's recordings", "methods.mjs"],
   ["SynthID-Text on the Compare page", "methods.mjs", "synthid"],
   ["textGrain on the Compare page", "methods.mjs", "textgrain"],
   ["keyed draw on the Compare page", "methods.mjs", "keyed"]

@@ -18,9 +18,10 @@ outputs* (Nature, 2024).
   proofreading, measured on the shipped model.
 - **Detect it** (`/detect`): a detector that needs only a text and a key. Swap
   words, crop, try a wrong key, or have the unmarked model retell the text.
-- **Compare methods** (`/compare`): the same model marked by SynthID-Text, by
-  OpenAI's textGrain, and by a keyed draw. Change the key on one choice, replay
-  rewrites of one prompt, and see how often each mark is found.
+- **Compare methods** (`/compare`): the same model watermarked with
+  SynthID-Text, OpenAI's textGrain, and the keyed draw from vLLM. It shows how a
+  key changes the odds of one word, how much repeated answers vary, and how
+  often each watermark is detected.
 - **Limits & sources** (`/limits`): guarantees, removal attacks, other
   watermark designs, and an annotated source list, current to December 2026.
 
@@ -111,10 +112,11 @@ verdict are derived from that same statistic: `p <= .01` is "likely" and
 - `.test/server.mjs` checks what the live server refuses and charges, and that
   the browser rebuilds exactly what the server wrote. Set `TEST_REDIS_URL` and
   `TEST_REDIS_TOKEN` to an empty test database to check the shared budget too.
-- `.test/methods.mjs` compares textGrain with vectors from OpenAI's
-  [reference code](https://github.com/openai/textgrain), and checks that each
-  method on the Compare page keeps the model's odds on average, finds its own
-  mark, and stays quiet on other text.
+- `.test/methods.mjs` compares textGrain and the keyed draw with vectors
+  from [OpenAI's](https://github.com/openai/textgrain) and
+  [vLLM's](https://github.com/vllm-project/vllm) own code. For each method on the
+  Compare page, it also checks that the average odds equal the model's, that the
+  detector finds watermarked text, and that false alarms are rare.
 
 `npm run compare` measures the three methods and records their rewrites.
 `npm run record` writes the recordings again and measures detection rates over
@@ -220,5 +222,6 @@ npx vercel deploy --prod
 ## License
 
 This project is released under the [MIT License](LICENSE).
-`shared/textgrain.ts` is ported from OpenAI's textgrain and stays under the
-[Apache License 2.0](licenses/textgrain.txt).
+`shared/textgrain.ts` and `shared/gumbel.ts` are ported from OpenAI's textgrain
+and from vLLM. Both stay under the Apache License 2.0
+([textgrain](licenses/textgrain.txt), [vLLM](licenses/vllm.txt)).

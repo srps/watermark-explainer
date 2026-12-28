@@ -1,6 +1,6 @@
 // Three published ways to watermark a word choice, behind one interface, so
 // the Compare page can run the same model through each of them.
-import { KeyedStream } from "./blake3.ts";
+import { GUMBEL_CONTEXT, gumbelDraws } from "./gumbel.ts";
 import { sha256 } from "./sha256.ts";
 import { drawUniforms, makeConfig, pickWithDraws, gValues, updateProbs, utf8Bytes, VERDICT_THRESHOLDS, type Verdict } from "./synthid.ts";
 import { TEXTGRAIN, textGrainOdds, textGrainScore } from "./textgrain.ts";
@@ -44,17 +44,17 @@ export const METHODS: Record<MethodId, Method> = {
     detect: (ids, key) => sumOfScores(ids, TEXTGRAIN.context, (contextIds, id) => textGrainScore(keyBytes(key), contextIds, id))
   },
   // Aaronson's 2022 rule: the key gives every word a fixed number between 0
-  // and 1, and the word with the largest u^(1/p) is written. vLLM ships this
-  // rule, and Mistral's Keyrings builds on it. The hash here is this site's.
+  // and 1, and the word with the largest u^(1/p) is written.
   keyed: {
     id: "keyed",
-    context: 4,
+    context: GUMBEL_CONTEXT,
     odds(key, contextIds, ids, probs) {
-      const draw = keyedDraws(key, contextIds);
-      const winner = pickWithDraws(probs, ids.map(draw));
+      const winner = pickWithDraws(probs, ids.map(gumbelDraws(gumbelKey(key), contextIds)));
       return probs.map((_, i) => (i === winner ? 1 : 0));
     },
-    detect: (ids, key) => sumOfScores(ids, 4, (contextIds, id) => -Math.log1p(-keyedDraws(key, contextIds)(id)))
+    // vLLM's detector also scores the first words, whose context is filled up
+    // with -1. They carry no mark, so they add a little noise.
+    detect: (ids, key) => sumOfScores(ids, GUMBEL_CONTEXT, (contextIds, id) => -Math.log1p(-gumbelDraws(gumbelKey(key), contextIds)(id)), -1)
   }
 };
 
@@ -102,16 +102,22 @@ export class MethodSampler {
 /** Remembers which contexts a text has used. */
 class Contexts {
   private readonly length: number;
+  private readonly filler: number | undefined;
   private readonly seen = new Set<string>();
 
-  constructor(length: number) {
+  /** With a filler, the first words of a text get a filled-up context. */
+  constructor(length: number, filler?: number) {
     this.length = length;
+    this.filler = filler;
   }
 
-  /** The context for the word after `ids`, or null if it can't carry a mark. */
+  /** The context for the word after `ids`, or null if it doesn't count. */
   enter(ids: number[]): number[] | null {
-    if (ids.length < this.length) return null;
-    const contextIds = ids.slice(ids.length - this.length);
+    const contextIds = ids.slice(Math.max(0, ids.length - this.length));
+    if (contextIds.length < this.length) {
+      if (this.filler === undefined) return null;
+      while (contextIds.length < this.length) contextIds.unshift(this.filler);
+    }
     const name = contextIds.join();
     if (this.seen.has(name)) return null;
     this.seen.add(name);
@@ -121,8 +127,8 @@ class Contexts {
 
 /** For both methods whose word scores follow an exponential distribution with
  * mean 1 in unmarked text. Their sum then has a Gamma distribution. */
-function sumOfScores(ids: number[], context: number, score: (contextIds: number[], id: number) => number): Reading {
-  const contexts = new Contexts(context);
+function sumOfScores(ids: number[], context: number, score: (contextIds: number[], id: number) => number, filler?: number): Reading {
+  const contexts = new Contexts(context, filler);
   let total = 0;
   let scored = 0;
   ids.forEach((id, i) => {
@@ -149,17 +155,13 @@ export function gammaTail(n: number, total: number): number {
   return Math.min(1, sum);
 }
 
-/** This site's keys are readable strings; both methods need 32 bytes. */
+/** This site's keys are readable strings. textGrain needs 32 bytes. */
 export function keyBytes(key: string): Uint8Array {
   return sha256(utf8Bytes(key));
 }
 
-function keyedDraws(key: string, contextIds: number[]): (id: number) => number {
-  const label = utf8Bytes("keyed-draw\0");
-  const message = new Uint8Array(label.length + 4 * contextIds.length);
-  message.set(label);
-  const view = new DataView(message.buffer);
-  contextIds.forEach((id, i) => view.setUint32(label.length + 4 * i, id, true));
-  const stream = new KeyedStream(keyBytes(key), message);
-  return (id) => (stream.word(id) + 0.5) / 2 ** 32;
+/** vLLM needs a 64-bit number, here the first 8 of those bytes. */
+function gumbelKey(key: string): [number, number] {
+  const view = new DataView(keyBytes(key).buffer);
+  return [view.getUint32(4), view.getUint32(0)];
 }

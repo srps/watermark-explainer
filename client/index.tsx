@@ -155,7 +155,7 @@ export function App() {
 
         <footer className="border-t border-neutral-900">
           <div className="mx-auto max-w-5xl px-5 py-6 text-[11px] leading-5 text-neutral-400 lg:max-w-6xl xl:max-w-7xl xl:px-8 2xl:max-w-352">
-            <p>An unofficial educational demo, not affiliated with Anthropic, Google DeepMind, OpenAI, or Mistral. The SynthID and textGrain math is reference-checked. The detector's
+            <p>An unofficial educational demo, not affiliated with Anthropic, Google DeepMind, OpenAI, or Mistral. The SynthID, textGrain, and keyed draw code is tested against the published reference code. The detector's
             thresholds and key format are this site's own. The approach is described in{" "}
             <ExternalLink className="text-neutral-400 underline decoration-neutral-700 underline-offset-2 hover:text-neutral-200" href="https://www.anthropic.com/news/claude-text-watermark">
               How Claude's text watermark works

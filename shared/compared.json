@@ -33,7 +33,7 @@
       "keyed": {
         "detected": 24,
         "tooShort": 0,
-        "falseAlarms": 0
+        "falseAlarms": 1
       }
     },
     "explanation": {
@@ -82,7 +82,7 @@
         "falseAlarms": 1
       },
       "keyed": {
-        "detected": 4,
+        "detected": 3,
         "tooShort": 0,
         "falseAlarms": 0
       }
@@ -116,9 +116,9 @@
         "falseAlarms": 1
       },
       "keyed": {
-        "detected": 2,
+        "detected": 0,
         "tooShort": 0,
-        "falseAlarms": 1
+        "falseAlarms": 0
       }
     }
   },
@@ -134,8 +134,8 @@
       "sharedTokens": 3
     },
     "keyed": {
-      "different": 2.1,
-      "sharedTokens": 144
+      "different": 1.9,
+      "sharedTokens": 117
     },
     "plain": {
       "different": 6,

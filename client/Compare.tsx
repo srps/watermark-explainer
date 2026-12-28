@@ -16,9 +16,9 @@ import { readParam, writeParam } from "./urlState";
 const LINK_CLASS = "text-emerald-300 underline decoration-emerald-300/40 underline-offset-4 hover:text-emerald-200";
 const IDS: MethodId[] = ["synthid", "textgrain", "keyed"];
 const ABOUT: Record<MethodId, { name: string; how: string }> = {
-  synthid: { name: "SynthID-Text", how: "The key flips 30 coins for every word. In each of 30 rounds, words that came up heads take odds from words that didn't. The dice then pick from the new odds." },
-  textgrain: { name: "textGrain", how: "The key sorts the vocabulary into 32 groups and raises or lowers each group. It aims to use up about 36% of the randomness in the choice. The dice do the rest." },
-  keyed: { name: "Keyed draw", how: "The key gives every word a fixed lucky number. The word with the best mix of luck and odds is written. No dice are rolled." }
+  synthid: { name: "SynthID-Text", how: "For each candidate word, the key produces 30 values, each 0 or 1. Thirty rounds then move probability towards the words with a 1. The next word is drawn at random from the resulting odds." },
+  textgrain: { name: "textGrain", how: "The key sorts the vocabulary into 32 groups and changes the odds of each group. It is set to remove about 36% of the randomness in each choice. The next word is drawn at random from the resulting odds." },
+  keyed: { name: "Keyed draw", how: "The key gives every word a number between 0 and 1. The method combines that number with the word's odds and writes the word with the highest score. The same key, preceding words, and odds always give the same word." }
 };
 
 export function Compare() {
@@ -26,8 +26,8 @@ export function Compare() {
     <div>
       <SectionTitle
         level={1}
-        sub="Claude, the Gemini app, and ChatGPT in the EU mark text by letting a secret key influence which words get picked. The methods differ. Here are three published ones, run on the same small model."
-        title="Three ways to mark a text"
+        sub="Claude, the Gemini app, and ChatGPT in the EU watermark text by using a secret key when they pick words. This page runs three published methods on the same small model so that you can compare them."
+        title="Compare watermarking methods"
       />
       <div className="mb-14 grid gap-3 md:grid-cols-3">
         {IDS.map((id) => (
@@ -39,26 +39,26 @@ export function Compare() {
       </div>
 
       <section className="mb-14">
-        <SectionTitle sub="These are real odds from the model on this site. Change the key and see what each method does to them." title="The same choice, three times" />
+        <SectionTitle sub="The model's odds come from a recorded story. Use a different key to see how each method changes them." title="How a key changes the odds of one word" />
         <OneChoice />
       </section>
 
       <section className="mb-14">
         <SectionTitle
-          sub="Every version below has the same prompt, the same key, and the same first few words. Only the dice change."
-          title="Ask for the text again"
+          sub="Each method wrote six versions with the same prompt, key, and opening words. Only the random numbers were different."
+          title="Repeating the same prompt"
         />
         <Rewrites />
         <Variety />
       </section>
 
       <section className="mb-14">
-        <SectionTitle sub="Each method has its own detector, which needs the text and the key." title="How often the mark is found" />
+        <SectionTitle sub="Each method has its own detector, which needs only the text and the key." title="Detection rates by type of text" />
         <Detection />
       </section>
 
       <section>
-        <SectionTitle sub="What each company has said in public, as of December 2026." title="Who uses what" />
+        <SectionTitle sub="Based on public statements, checked in December 2026." title="Which companies use which method" />
         <WhoUsesWhat />
       </section>
     </div>
@@ -164,10 +164,10 @@ function OneChoice() {
       <div className="border-b border-neutral-800 p-4 sm:p-5">
         <p className="text-lg leading-8 text-neutral-200">…{before} <span className="border-b-2 border-emerald-500 text-emerald-300">?</span></p>
         <div className="mt-4 flex flex-wrap items-center gap-3">
-          <Button onClick={() => { setTries(tries + 1); setKey(`key-${tries}`); setAverage(null); }} tone="primary">Try another key</Button>
+          <Button onClick={() => { setTries(tries + 1); setKey(`key-${tries}`); setAverage(null); }} tone="primary">Use a different key</Button>
           <KeyInput label="key" onChange={(next) => { setKey(next); setAverage(null); }} value={key} />
           <Button aria-pressed={average !== null} className="aria-pressed:border-emerald-500/70 aria-pressed:text-emerald-200" onClick={() => (average ? setAverage(null) : startAverage())} tone="choice">Average {MANY_KEYS} keys</Button>
-          <Button onClick={() => { setPlace((place + 1) % places.length); setAverage(null); }}>Another choice</Button>
+          <Button onClick={() => { setPlace((place + 1) % places.length); setAverage(null); }}>Next example</Button>
         </div>
       </div>
       <div className="p-4 sm:p-5">
@@ -197,10 +197,10 @@ function OneChoice() {
         </table>
         <p aria-live="polite" className="reading-rail mt-4 text-sm leading-6 text-neutral-300">
           {averaged
-            ? `Averaged over ${average.keys} keys, all three methods come close to the model's own odds, and more keys bring them closer. None of them favors a word for good.`
-            : "The white tick is where the model started. With one key, the keyed draw settles on a single word. SynthID-Text often comes close to that, while textGrain usually leaves several words in play."}
-          {sharedGroup ? " Words in the same textGrain group rise or fall together." : ""}
-          {" "}Models write in pieces of words, so a row can be the start of a longer word.
+            ? `This is the average over ${average.keys} keys. For all three methods it is close to the model's original odds, and it gets closer with more keys.`
+            : "The white line marks the model's original odds. With one key, the keyed draw puts all the probability on one word. SynthID-Text often puts most of it on one word, and textGrain usually spreads it over several."}
+          {sharedGroup ? " textGrain changes the odds of all words in a group by the same factor." : ""}
+          {" "}Some rows show only the start of a word, because the model writes in word pieces.
         </p>
       </div>
     </Card>
@@ -243,7 +243,7 @@ function Rewrites() {
         {REWRITE_TYPES.map((t) => (
           <Button aria-pressed={t === type} className="aria-pressed:border-emerald-500/70 aria-pressed:text-emerald-200" key={t.id} onClick={() => { setType(t); setVersion(0); writeParam("text", t.id); }} tone="choice">{t.title}</Button>
         ))}
-        <Button className="sm:ml-auto" icon="replay" onClick={() => setVersion((version + 1) % count)} tone="primary">{version + 1 < count ? "Write it again" : "Back to version 1"}</Button>
+        <Button className="sm:ml-auto" onClick={() => setVersion((version + 1) % count)} tone="primary">{version + 1 < count ? "Show next version" : "Show version 1"}</Button>
         <span aria-live="polite" className="text-xs text-neutral-400 tabular-nums">version {version + 1} of {count}</span>
       </div>
       {data ? (
@@ -252,7 +252,7 @@ function Rewrites() {
         </div>
       ) : <Loading failed={failed} />}
       <p className="mt-3 text-xs leading-5 text-neutral-400">
-        Prompt: “{type.prompt}” Gray words are the same as in version 1, up to the point where the two part.
+        Prompt: “{type.prompt}” Gray text is identical to the start of version 1.
       </p>
     </div>
   );
@@ -273,7 +273,7 @@ function Version({ data, id, version }: { data: RewriteRecording; id: MethodId; 
         <VerdictBadge verdict={reading.verdict} />
       </header>
       <p className="border-b border-neutral-900 px-4 py-2 text-xs leading-5 text-neutral-300">
-        {version === 0 ? "The first version." : same ? "The same text as version 1." : `Parts from version 1 after ${split} tokens.`}
+        {version === 0 ? "Version 1" : same ? "Identical to version 1" : `Differs from version 1 after ${split} tokens`}
       </p>
       <div className="max-h-80 overflow-y-auto px-4 py-3 text-sm leading-6 whitespace-pre-wrap text-neutral-100" tabIndex={0}>
         <span className="text-neutral-500">{text(ids.slice(0, split))}</span>{text(ids.slice(split))}
@@ -291,24 +291,25 @@ function Variety() {
   );
   return (
     <div className="mt-8">
-      <h3 className="text-base font-semibold text-neutral-100">Measured over {compared.rewriteSets * compared.rewrites} texts per method</h3>
+      <h3 className="text-base font-semibold text-neutral-100">Results from {compared.rewriteSets * compared.rewrites} texts per method</h3>
       <table className="mt-2 w-full table-fixed text-left">
         <thead>
           <tr className="align-bottom text-[11px] text-neutral-400 sm:text-xs">
             <td className="w-[32%] pb-2" />
-            <th className="pb-2 pr-2 font-medium" scope="col">no mark</th>
+            <th className="pb-2 pr-2 font-medium" scope="col">no watermark</th>
             {IDS.map((id) => <th className="pb-2 pr-2 font-medium" key={id} scope="col">{ABOUT[id].name}</th>)}
           </tr>
         </thead>
         <tbody>
-          {row(`different texts in ${compared.rewrites} tries`, (id) => compared.variety[id].different.toFixed(1))}
-          {row("tokens two versions share before they part", (id) => compared.variety[id].sharedTokens)}
-          {row("randomness left in each choice", (id) => `${Math.round(compared.randomness[id] * 100)}%`)}
+          {row(`different texts among ${compared.rewrites} versions (average)`, (id) => compared.variety[id].different.toFixed(1))}
+          {row("matching tokens before two versions differ (median)", (id) => compared.variety[id].sharedTokens)}
+          {row("randomness kept in each choice", (id) => `${Math.round(compared.randomness[id] * 100)}%`)}
         </tbody>
       </table>
       <p className="reading-rail mt-4 text-sm leading-6 text-neutral-400">
-        The keyed draw can still vary when a phrase comes back. All three methods leave a repeated phrase unmarked, so the dice decide there.
-        Real services add their own ways to keep answers varied. Mistral's published Keyrings design gives each request one of several sets of keys.
+        The keyed draw can still produce different versions. When a phrase repeats within a text, all three methods skip the watermark and pick the
+        next word at random. <ExternalLink className={LINK_CLASS} href="https://docs.vllm.ai/en/latest/features/watermarking/">vLLM's documentation</ExternalLink>{" "}
+        also warns that several answers to one prompt can be identical. Mistral's Keyrings design reduces this by giving each request one of several sets of keys.
       </p>
     </div>
   );
@@ -322,10 +323,10 @@ function Detection() {
   return (
     <Card className="p-4 sm:p-5">
       <table className="w-full table-fixed text-left">
-        <caption className="pb-3 text-left text-xs leading-5 text-neutral-400">Marked texts found, out of {compared.runs} per kind of text and method</caption>
+        <caption className="pb-3 text-left text-xs leading-5 text-neutral-400">Watermarked texts detected, out of {compared.runs} for each type and method</caption>
         <thead>
           <tr className="text-[11px] text-neutral-400 sm:text-xs">
-            <th className="w-[31%] pb-2 font-medium" scope="col">kind of text</th>
+            <th className="w-[31%] pb-2 font-medium" scope="col">type of text</th>
             {IDS.map((id) => <th className="pb-2 pr-2 font-medium" key={id} scope="col">{ABOUT[id].name}</th>)}
           </tr>
         </thead>
@@ -347,10 +348,11 @@ function Detection() {
         </tbody>
       </table>
       <p className="reading-rail mt-4 text-xs leading-5 text-neutral-400">
-        A text counts as found when chance would explain it at most once in a hundred. On {compared.runs * CONTENT_TYPES.length} texts without a mark,
-        the detectors raised {IDS.map((id) => `${alarms(id)} (${ABOUT[id].name})`).join(", ")} false alarms. This was a separate run
-        from the Content types page, so counts can differ by one or two. The numbers come from this site's small model and the settings in the
-        published papers. The companies use bigger models and settings they haven't published, so the table can't say whose watermark works best.
+        A text counts as detected if text without a watermark would score as high at most 1% of the time. On {compared.runs * CONTENT_TYPES.length} texts
+        without a watermark, the false alarms were {IDS.map((id) => `${ABOUT[id].name} ${alarms(id)}`).join(", ")}. These counts come from a separate
+        run, so they can differ by one or two from the Content types page. The results apply to this site's small model and the default settings of the
+        published code. Anthropic, Google, and OpenAI use larger models and have not published their settings, so this table does not show which company's
+        watermark is most reliable.
       </p>
     </Card>
   );
@@ -361,12 +363,12 @@ function Detection() {
 interface Provider { who: string; method: string; known: string; href: string }
 
 const PROVIDERS: Provider[] = [
-  { who: "Claude", method: "A version of SynthID-Text", known: "Anthropic names the method. It has not published its settings.", href: "https://www.anthropic.com/news/claude-text-watermark" },
-  { who: "Gemini app", method: "SynthID-Text", known: "Google names the method and has published code for it.", href: "https://deepmind.google/models/synthid/" },
-  { who: "Grok API", method: "SynthID-Text", known: "Off unless a customer turns it on.", href: "https://docs.grok.com/developers/advanced-api-usage/watermarking" },
-  { who: "ChatGPT and Codex", method: "textGrain", known: "On for eligible text in the EU. OpenAI has published code, but not the settings it uses.", href: "https://openai.com/index/eu-text-provenance/" },
-  { who: "Mistral", method: "Not named", known: "Chat answers are marked, and API customers can opt in. Mistral has published Keyrings, which builds on the keyed draw, without saying that its products use it.", href: "https://mistral.ai/news/keyrings-textorca-watermark/" },
-  { who: "Microsoft 365 Copilot", method: "Not named", known: "Microsoft says generated text carries a watermark, and gives no method.", href: "https://learn.microsoft.com/en-us/copilot/manage/content-provenance-ai-generated" }
+  { who: "Claude", method: "A version of SynthID-Text", known: "Anthropic has named the method but has not published its settings.", href: "https://www.anthropic.com/news/claude-text-watermark" },
+  { who: "Gemini app", method: "SynthID-Text", known: "Google has named the method and published code for it.", href: "https://deepmind.google/models/synthid/" },
+  { who: "Grok API", method: "SynthID-Text", known: "Off by default. API customers can turn it on.", href: "https://docs.grok.com/developers/advanced-api-usage/watermarking" },
+  { who: "ChatGPT and Codex", method: "textGrain", known: "On for eligible text in the EU. OpenAI has published code but not the settings it uses.", href: "https://openai.com/index/eu-text-provenance/" },
+  { who: "Mistral", method: "Not named", known: "Chat answers are watermarked, and API customers can turn it on. Mistral has published a method called Keyrings, which builds on the keyed draw, but has not said whether its products use it.", href: "https://mistral.ai/news/keyrings-textorca-watermark/" },
+  { who: "Microsoft 365 Copilot", method: "Not named", known: "Microsoft says that generated text is watermarked but does not name the method.", href: "https://learn.microsoft.com/en-us/copilot/manage/content-provenance-ai-generated" }
 ];
 
 function WhoUsesWhat() {
@@ -382,10 +384,9 @@ function WhoUsesWhat() {
         ))}
       </dl>
       <p className="reading-rail mt-4 text-xs leading-5 text-neutral-400">
-        The keyed draw also ships in vLLM, a popular tool for running open models. This site's textGrain gives the same odds as OpenAI's published
-        code, and its SynthID-Text is checked against Google DeepMind's. The keyed draw follows the published rule with this site's own hash. More designs
-        are on the{" "}
-        <Link className={LINK_CLASS} to="/limits">Limits page</Link>.
+        The keyed draw is available in vLLM, software for running open models. The textGrain and keyed draw code on this page gives the same results as
+        OpenAI's and vLLM's own code in our tests, and SynthID-Text is checked against Google DeepMind's. The{" "}
+        <Link className={LINK_CLASS} to="/limits">Limits page</Link> describes more designs.
       </p>
     </>
   );

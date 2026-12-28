@@ -1,5 +1,5 @@
 // Checks the three methods of the Compare page: textGrain against OpenAI's
-// reference implementation, and all of them for what the page says they do.
+// reference code, the keyed draw against vLLM's, and all of them for what the page says they do.
 // Usage: node .test/methods.mjs [method]. With a method, runs its slower
 // statistical checks. Without one, runs everything else.
 import { readFileSync } from "node:fs";
@@ -70,6 +70,18 @@ if (only) {
   check(worst < 1e-9, `textGrain odds match the reference over ${reference.steps.length} choices (largest gap ${worst.toExponential(1)})`);
   const found = textgrain.detect(reference.ids, reference.key);
   check(found.scored === reference.scored && near(found.pValue / reference.pValue, 1, 1e-9), "textGrain detector gives the reference's p-value");
+
+  const vllm = JSON.parse(readFileSync(new URL("xval-vllm.json", import.meta.url)));
+  const { keyed } = METHODS;
+  const same = vllm.steps.filter((s) => s.ids[keyed.odds(vllm.key, s.context, s.ids, s.probs).indexOf(1)] === s.chosen).length;
+  check(same === vllm.steps.length, `keyed draw writes the same word as vLLM in ${same} of ${vllm.steps.length} choices`);
+  check(
+    vllm.texts.every((t) => {
+      const reading = keyed.detect(t.ids, vllm.key);
+      return reading.scored === t.scored && near(reading.pValue / t.pValue, 1, 1e-9);
+    }),
+    `keyed draw detector gives vLLM's p-value for ${vllm.texts.length} texts`
+  );
 
   check(near(gammaTail(1, 2), Math.exp(-2), 1e-12) && near(gammaTail(1000, 1000), 0.4957947558197845, 1e-9), "Gamma tail matches known values");
   check(keyBytes("demo-key-001").length === 32, "keys expand to 32 bytes");
