@@ -183,7 +183,7 @@ export function deriveLayerKeys(key: string, depth: number): bigint[] {
 /** Encode a JavaScript string as UTF-8 without relying on DOM or Node APIs.
  * This keeps shared/ runtime-neutral and prevents distinct Unicode keys
  * whose UTF-16 code units share a low byte from colliding. */
-function utf8Bytes(input: string): Uint8Array {
+export function utf8Bytes(input: string): Uint8Array {
   const bytes: number[] = [];
   for (let i = 0; i < input.length; i++) {
     let cp = input.charCodeAt(i);
